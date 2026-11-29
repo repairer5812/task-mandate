@@ -5,9 +5,10 @@ A person gives one AI agent permission to do one task on one website, for a limi
 
 task-mandate is built from existing standards: SD-JWT VC for the mandate, RFC 9421 HTTP Message Signatures with the IETF Web Bot Auth tag for each request, and Ed25519 keys. It is a profile of these standards: it adds one header and a few claims, listed in the spec.
 
-Status: experimental research code, version 0.1. Not for production use. The code has had automated review only.
+Status: experimental research code, version 0.2. Not for production use. The code has had automated review only.
 
 - Specification: [docs/SPEC.md](docs/SPEC.md) ([Korean](docs/SPEC.ko.md))
+- Integration: [docs/INTEGRATION.md](docs/INTEGRATION.md) ([Korean](docs/INTEGRATION.ko.md))
 - Demo: https://task-mandate-demo.repairer5812.workers.dev/sim (voice delegation to a mock civil-service counter; nothing real is filed)
 - [Test with an AI agent](examples/agent-sandbox/README.md) using npm and the public mock API.
 
@@ -111,9 +112,10 @@ The middleware returns 401 for a challenge (`NO_MANDATE` by default) and 403 for
 | --- | --- |
 | `@task-mandate/core` | Issuing and verifying mandates, person attestations, renewal planning, the `Store` interface, and `memoryStore`. WebCrypto only, no I/O. |
 | `@task-mandate/agent` | `signRequest`, `mandatedFetch`, and the `Renewer`. Runs in browsers, Cloudflare Workers, and Node.js. |
-| `@task-mandate/hono` | The `taskMandate` middleware. `hono` is a peer dependency. |
+| `@task-mandate/hono` | `taskMandate` and `taskMandateOnline`. `hono` is a peer dependency. |
 | `@task-mandate/cli` | The `tm` command: keys, issuing, inspecting, and renewing delegations. |
 | `@task-mandate/store-conformance` | A Vitest suite for checking your own `Store` implementation. |
+| `@task-mandate/store-pg` | PostgreSQL `Store` and pilot `OnlineStoreV1`. `pg` is a peer dependency. |
 
 ## Reason codes
 
@@ -141,7 +143,7 @@ A failed check returns one code. `NO_MANDATE` returns `challenge` by default. Ev
 - `trustedIssuers` is empty by default. A valid mandate from any key is then accepted. This proves only that the request came from the agent the mandate names. To tie a mandate to known people, set `trustedIssuers` or `requirePerson`.
 - `memoryStore()` lives in one process. Run more than one instance only with a shared `Store` that passes `@task-mandate/store-conformance`.
 - Websites see the principal and agent key thumbprints. Use separate keys for each website if requests should not be linkable across websites.
-- There is no online revocation. A stopped delegation stays usable until its current mandate expires.
+- v0 has no online revocation. A stopped delegation stays usable until its current mandate expires. The pilot profile records revocation in the site store ([docs/INTEGRATION.md](docs/INTEGRATION.md)).
 
 Report vulnerabilities as described in [SECURITY.md](SECURITY.md). To contribute, see [CONTRIBUTING.md](CONTRIBUTING.md).
 

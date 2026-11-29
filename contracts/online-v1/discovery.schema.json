@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://task-mandate.example/contracts/online-v1/discovery.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "origin", "profiles", "authority_id", "paths", "key_format", "task_schemas", "required_constraints"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "origin": { "type": "string", "minLength": 1 },
+    "profiles": { "type": "array", "items": { "const": "urn:task-mandate:pilot:online:1" }, "minItems": 1 },
+    "authority_id": { "type": "string", "minLength": 1 },
+    "paths": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tasks", "chunks", "revoke", "task", "reservations"],
+      "properties": { "tasks": { "const": "/pilot/v1/tasks" }, "chunks": { "type": "string" }, "revoke": { "type": "string" }, "task": { "type": "string" }, "reservations": { "const": "/pilot/v1/reservations" } }
+    },
+    "key_format": { "type": "object", "additionalProperties": false, "required": ["kty", "crv"], "properties": { "kty": { "const": "OKP" }, "crv": { "const": "Ed25519" } } },
+    "task_schemas": { "type": "array", "items": { "const": "urn:example:workforce:reserve:v1" }, "minItems": 1 },
+    "required_constraints": { "type": "array", "items": { "type": "string" }, "minItems": 3 }
+  }
+}

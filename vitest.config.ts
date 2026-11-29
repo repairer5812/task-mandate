@@ -2,7 +2,7 @@ import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
-  test: { environment: "node", include: ["tests/**/*.test.ts", "packages/**/test/**/*.test.ts"] },
+  test: { environment: "node", include: ["tests/**/*.test.ts", "packages/**/test/**/*.test.ts", "apps/pilot-site/test/**/*.test.ts"] },
   resolve: {
     alias: [
       { find: "@task-mandate/core/internal", replacement: fileURLToPath(new URL("./packages/core/src/internal.ts", import.meta.url)) },

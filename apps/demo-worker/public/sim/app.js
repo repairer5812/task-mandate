@@ -1,5 +1,6 @@
 import { consumePresenterCodeFromUrl, createDelegationSession, requestInterpret, runApplyScenario } from "./api.js";
-import { EXAMPLE_UTTERANCES, formatActionsKo, formatDurationKo, formatSeoulTime, formatSourceKo, previewIssuedDurationSec, REJECTION_TESTS, STEP_LIST } from "./constants.js";
+import { bindTamperButton, resetAuditBox, snapshotAuditHead, verifyAndRenderApplyAudit } from "./audit.js";
+import { EXAMPLE_UTTERANCES, formatActionsKo, formatDurationKo, formatOnceMoreLabel, formatSeoulTime, formatSourceKo, pickOtherService, previewIssuedDurationSec, REJECTION_TESTS, resolveCounterNumber, resolveServiceTitle, STEP_LIST } from "./constants.js";
 import { createFallback2D } from "./fallback-2d.js";
 import { canUseWebGL, createOfficeScene } from "./scene.js";
 import { initSpeechControl, renderSlipList } from "./speech.js";
@@ -49,7 +50,7 @@ async function initSimulationApp() {
     const li = document.createElement("li");
     li.className = "step";
     li.dataset.step = String(item.step);
-    li.textContent = String(item.step) + " " + item.title;
+    li.textContent = `${String(item.step)} ${item.title}`;
     stepsBarEl.append(li);
     stepNodes.push(li);
   }
@@ -85,7 +86,28 @@ async function initSimulationApp() {
   let busy = false;
   let currentInterpreted = null;
   let currentSession = null;
+  let onceMoreBtn = null;
   const slipHistory = [];
+
+  function refreshOnceMoreLabel() {
+    if (onceMoreBtn) onceMoreBtn.textContent = formatOnceMoreLabel(currentSession);
+  }
+
+  function alignCounter(counterNumber) {
+    if (scene3d) scene3d.setCounter(counterNumber);
+    fallback2d.setCounter(counterNumber);
+  }
+
+  function alignVisuals(scenarioId) {
+    const appearance = scenarioId === "other-agent" ? "other-agent" : "normal";
+    const mandateStyle = scenarioId === "expired" ? "expired" : scenarioId === "revoke-now" ? "revoked" : "fresh";
+    if (scene3d) {
+      scene3d.setAgentAppearance(appearance);
+      scene3d.setMandateStyle(mandateStyle);
+    }
+    fallback2d.setAgentAppearance(appearance);
+    fallback2d.setMandateStyle(mandateStyle);
+  }
 
   function setStep(stepNumber, customSubtitle) {
     document.body.dataset.step = String(stepNumber);
@@ -121,7 +143,7 @@ async function initSimulationApp() {
   async function handleUtterance(rawText) {
     const text = String(rawText || "").trim();
     if (!text || busy) return;
-    spokenTextEl.textContent = '"' + text + '"';
+    spokenTextEl.textContent = `"${text}"`;
     textInput.value = text;
     setControlsDisabled(true);
     setStep(2, "2단계: 말을 해석하여 어떤 민원인지 확인하고 있습니다");
@@ -141,7 +163,7 @@ async function initSimulationApp() {
         setStep(2, "2단계: 할 수 없는 일입니다. 다시 말하기를 눌러 주세요");
       } else {
         cardTitleEl.textContent = interpreted.title || interpreted.service;
-        cardMetaEl.textContent = "기간 " + formatDurationKo(previewIssuedDurationSec(interpreted.durationSec)) + ", 횟수 " + formatActionsKo(interpreted.maxActions);
+        cardMetaEl.textContent = `기간 ${formatDurationKo(previewIssuedDurationSec(interpreted.durationSec))}, 횟수 ${formatActionsKo(interpreted.maxActions)}`;
         cardSourceEl.textContent = formatSourceKo(interpreted.source);
         retrySayBtn.hidden = true;
         delegateBoxEl.hidden = false;
@@ -163,32 +185,40 @@ async function initSimulationApp() {
     if (!currentSession || busy) return;
     setControlsDisabled(true);
     const hasMandate = scenarioId !== "no-mandate";
+    resetAuditBox();
     resultPanelEl.hidden = true;
     scrollStageToTopOnMobile();
 
     try {
-      setStep(4, hasMandate ? "4단계: 에이전트가 위임장을 들고 점선을 따라 2번 창구로 걸어갑니다" : "4단계: 에이전트가 위임장 없이 점선을 따라 2번 창구로 걸어갑니다");
-      await timeline.runWalkToCounter({ hasMandate, isRetry });
+      const walkedService = scenarioId === "other-service" ? pickOtherService(currentSession.service) : currentSession.service;
+      const counterNo = resolveCounterNumber(walkedService);
+      alignCounter(counterNo);
+      alignVisuals(scenarioId);
+      const step4 = hasMandate ? `4단계: 에이전트가 위임장을 들고 점선을 따라 ${counterNo}번 창구로 걸어갑니다` : `4단계: 에이전트가 위임장 없이 점선을 따라 ${counterNo}번 창구로 걸어갑니다`;
+      setStep(4, step4);
+      await timeline.runWalkToCounter({ hasMandate, isRetry, counterNumber: counterNo, scenarioId });
 
       setStep(5, "5단계: 창구 직원이 위임장과 서명을 확인하는 중");
-      const targetTitle = scenarioId === "other-service" ? (currentSession.service === "basic-pension" ? "주민등록표 등본 발급(모의)" : "기초연금 신청(모의)") : currentSession.title;
+      const targetTitle = scenarioId === "other-service" ? resolveServiceTitle(walkedService) : currentSession.title;
 
       const applyPromise = runApplyScenario(scenarioId, currentSession);
       const result = await timeline.runCounterDialogue({ serviceTitle: targetTitle, hasMandate, requestPromise: applyPromise });
+      if (result.audit) await verifyAndRenderApplyAudit(result.audit);
 
-      setStep(6, result.ok ? "6단계: 위임장과 서명이 통과되어 직원이 접수 도장을 찍습니다" : "6단계: 검증에서 거절되어 직원이 반려 도장을 찍습니다 (" + result.reason + ")");
+      setStep(6, result.ok ? "6단계: 위임장과 서명이 통과되어 직원이 접수 도장을 찍습니다" : `6단계: 검증에서 거절되어 직원이 반려 도장을 찍습니다 (${result.reason})`);
       await timeline.runStampCeremony(result, hasMandate, (awaitingStamp) => {
         slipHistory.unshift(result);
         resultPanelEl.hidden = false;
         return renderSlipList(slipListEl, slipHistory, awaitingStamp);
       });
 
-      setStep(7, result.ok ? "7단계: 접수되었습니다. 오른쪽 단추로 다섯 가지 반려 사례를 시험해 보세요" : "7단계: 반려 접수증이 추가되었습니다 (" + result.reason + ")");
+      setStep(7, result.ok ? "7단계: 접수되었습니다. 오른쪽 단추로 여섯 가지 반려 사례를 시험해 보세요" : `7단계: 반려 접수증이 추가되었습니다 (${result.reason})`);
       await timeline.runEnterResultStage(result);
     } catch (err) {
       const msg = err instanceof Error ? err.message : "요청 처리 중 오류가 났습니다";
-      setStep(7, "오류: " + msg);
+      setStep(7, `오류: ${msg}`);
     } finally {
+      refreshOnceMoreLabel();
       setControlsDisabled(false);
     }
   }
@@ -199,13 +229,17 @@ async function initSimulationApp() {
     setStep(3, "3단계: 브라우저에서 Ed25519 키와 모의 본인 확인 보증서로 위임장을 발급하는 중");
     try {
       currentSession = await createDelegationSession(currentInterpreted);
-      cardMetaEl.textContent = "기간 " + formatDurationKo(currentSession.durationSec) + ", 횟수 " + formatActionsKo(currentSession.maxActions);
+      refreshOnceMoreLabel();
+      cardMetaEl.textContent = `기간 ${formatDurationKo(currentSession.durationSec)}, 횟수 ${formatActionsKo(currentSession.maxActions)}`;
+      const counterNo = resolveCounterNumber(currentSession.service);
+      alignCounter(counterNo);
+      alignVisuals("normal");
       scrollStageToTopOnMobile();
       await timeline.runMandateAppear();
     } catch (err) {
       setControlsDisabled(false);
       const msg = err instanceof Error ? err.message : "위임장 발급에 실패했습니다";
-      setStep(3, "오류: " + msg);
+      setStep(3, `오류: ${msg}`);
       return;
     }
     setControlsDisabled(false);
@@ -246,6 +280,7 @@ async function initSimulationApp() {
     btn.dataset.scenario = item.id;
     btn.dataset.expectedCode = item.expectedCode;
     btn.textContent = item.label;
+    if (item.id === "once-more") onceMoreBtn = btn;
     btn.addEventListener("click", () => runStageJourney(item.id, true));
     rejectBtnsEl.append(btn);
   }
@@ -257,12 +292,17 @@ async function initSimulationApp() {
     interpretCardEl.hidden = true;
     delegateBoxEl.hidden = true;
     resultPanelEl.hidden = true;
+    resetAuditBox();
+    refreshOnceMoreLabel();
+    alignVisuals("normal");
     spokenTextEl.textContent = '"기초연금 신청해 줘"';
     textInput.value = "";
     timeline.resetStage(false);
     setStep(1);
   });
 
+  bindTamperButton();
+  snapshotAuditHead();
   initSpeechControl({ micBtn, micStatusEl, spokenTextEl, textInput, onStartStep: () => setStep(1), onFinalUtterance: (text) => handleUtterance(text), isBusy: () => busy });
 
   setStep(1);

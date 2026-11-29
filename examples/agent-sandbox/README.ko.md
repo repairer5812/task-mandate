@@ -2,7 +2,7 @@
 
 [English](README.md) | 한국어
 
-AI 에이전트나 Node.js 프로그램으로 공개 모의 API에 서명 요청을 보낼 수 있습니다. 이 예제는 npm의 `@task-mandate/core`와 `@task-mandate/agent` 0.1.0을 사용합니다. Node.js 22 이상과 GitHub·npm·테스트 서버에 접속할 네트워크가 필요합니다. 계정이나 API 키 없이 실행할 수 있습니다.
+AI 에이전트나 Node.js 프로그램으로 공개 모의 API에 서명 요청을 보낼 수 있습니다. 이 예제는 npm의 `@task-mandate/core`와 `@task-mandate/agent` 0.2.0을 사용합니다. Node.js 22 이상과 GitHub·npm·테스트 서버에 접속할 네트워크가 필요합니다. 계정이나 API 키 없이 실행할 수 있습니다.
 
 ```sh
 git clone https://github.com/repairer5812/task-mandate.git

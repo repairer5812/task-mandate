@@ -2,12 +2,14 @@ function clamp(v, min, max) {
   return Math.max(min, Math.min(max, v));
 }
 
-function signsFloorAt(left, width, signRects) {
+function signsFloorAt(left, width, anchors) {
   let floorY = 12;
   const rRight = left + width;
+  const signRects = anchors.signRects;
+  const activeSign = anchors.activeCounterSign || "counter-2";
   for (let i = 0; i < signRects.length; i++) {
     const s = signRects[i];
-    if (s.name === "main" || s.name === "counter-2" || (rRight > s.left - 10 && left < s.right + 10)) {
+    if (s.name === "main" || s.name === activeSign || (rRight > s.left - 10 && left < s.right + 10)) {
       floorY = Math.max(floorY, Math.ceil(s.bottom + 10));
     }
   }
@@ -45,7 +47,7 @@ export function syncBubblePositions({ bubbleLayer, resultPanel, scene3d, is2DMod
       const maxClerkTop = Math.max(3, Math.floor(anchors.clerkCrown.y - ch - 4));
       const cTop = clamp(4, 3, maxClerkTop);
       const cTail = clamp(Math.round(anchors.clerkHead.x - cLeft - 5), 14, Math.max(14, cw - 18));
-      clerkBubbleEl.style.setProperty("--tail-left", cTail + "px");
+      clerkBubbleEl.style.setProperty("--tail-left", `${cTail}px`);
       cRect = { left: cLeft, top: cTop, w: cw, h: ch };
     }
     // On a narrow screen, place the agent bubble above the agent without covering the agent body or the clerk's face, and keep the tail inside the stage.
@@ -57,7 +59,7 @@ export function syncBubblePositions({ bubbleLayer, resultPanel, scene3d, is2DMod
       const minAgentTop = cRect ? Math.min(maxAgentTop, cRect.top + cRect.h + 4) : 4;
       const aTop = clamp(Math.round(anchors.agentHead.y - ah - 4), minAgentTop, maxAgentTop);
       const aTail = clamp(Math.round(aLeft + aw - anchors.agentHead.x - 5), 12, Math.max(12, aw - 16));
-      agentBubbleEl.style.setProperty("--tail-right", aTail + "px");
+      agentBubbleEl.style.setProperty("--tail-right", `${aTail}px`);
       aRect = { left: aLeft, top: aTop, w: aw, h: ah };
     }
   } else {
@@ -66,7 +68,7 @@ export function syncBubblePositions({ bubbleLayer, resultPanel, scene3d, is2DMod
       const ch = clerkBubbleEl.offsetHeight || 50;
       const desiredLeft = Math.max(anchors.clerkHead.x + 18, anchors.clerkRight.x - cw * 0.35);
       const cLeft = clamp(Math.round(desiredLeft), minX, Math.max(minX, maxX - cw));
-      const cFloor = signsFloorAt(cLeft, cw, anchors.signRects);
+      const cFloor = signsFloorAt(cLeft, cw, anchors);
       const cTop = clamp(Math.round(Math.max(anchors.clerkHead.y - 2, cFloor)), cFloor, Math.max(cFloor, stageH - ch - tailPad));
       cRect = { left: cLeft, top: cTop, w: cw, h: ch };
     }
@@ -76,7 +78,7 @@ export function syncBubblePositions({ bubbleLayer, resultPanel, scene3d, is2DMod
       const ah = agentBubbleEl.offsetHeight || 54;
       const desiredLeft = anchors.agentHead.x - aw - 16;
       const aLeft = clamp(Math.round(desiredLeft), minX, Math.max(minX, maxX - aw));
-      const aFloor = signsFloorAt(aLeft, aw, anchors.signRects);
+      const aFloor = signsFloorAt(aLeft, aw, anchors);
       const desiredTop = anchors.agentHead.y - ah - 6;
       const aTop = clamp(Math.round(Math.max(desiredTop, aFloor)), aFloor, Math.max(aFloor, stageH - ah - tailPad));
       aRect = { left: aLeft, top: aTop, w: aw, h: ah };
@@ -92,15 +94,15 @@ export function syncBubblePositions({ bubbleLayer, resultPanel, scene3d, is2DMod
         const shiftRight = Math.min(Math.max(0, maxX - cRect.w - cRect.left), overlapX - shiftLeft);
         aRect.left = clamp(aRect.left - shiftLeft, minX, Math.max(minX, maxX - aRect.w));
         cRect.left = clamp(cRect.left + shiftRight, minX, Math.max(minX, maxX - cRect.w));
-        aRect.top = Math.max(aRect.top, signsFloorAt(aRect.left, aRect.w, anchors.signRects));
-        cRect.top = Math.max(cRect.top, signsFloorAt(cRect.left, cRect.w, anchors.signRects));
+        aRect.top = Math.max(aRect.top, signsFloorAt(aRect.left, aRect.w, anchors));
+        cRect.top = Math.max(cRect.top, signsFloorAt(cRect.left, cRect.w, anchors));
 
         const remX = Math.min(aRect.left + aRect.w, cRect.left + cRect.w) - Math.max(aRect.left, cRect.left) + gap;
         const remY = Math.min(aRect.top + aRect.h, cRect.top + cRect.h) - Math.max(aRect.top, cRect.top) + gap;
         if (remX > 0 && remY > 0) {
-          const cFloor = signsFloorAt(cRect.left, cRect.w, anchors.signRects);
+          const cFloor = signsFloorAt(cRect.left, cRect.w, anchors);
           cRect.top = cFloor;
-          const aFloor = Math.max(signsFloorAt(aRect.left, aRect.w, anchors.signRects), cRect.top + cRect.h + gap);
+          const aFloor = Math.max(signsFloorAt(aRect.left, aRect.w, anchors), cRect.top + cRect.h + gap);
           aRect.top = clamp(aFloor, cFloor, Math.max(cFloor, stageH - aRect.h - tailPad));
         }
       }
@@ -108,11 +110,11 @@ export function syncBubblePositions({ bubbleLayer, resultPanel, scene3d, is2DMod
   }
 
   if (agentBubbleEl && aRect) {
-    agentBubbleEl.style.left = Math.round(aRect.left) + "px";
-    agentBubbleEl.style.top = Math.round(aRect.top) + "px";
+    agentBubbleEl.style.left = `${Math.round(aRect.left)}px`;
+    agentBubbleEl.style.top = `${Math.round(aRect.top)}px`;
   }
   if (clerkBubbleEl && cRect) {
-    clerkBubbleEl.style.left = Math.round(cRect.left) + "px";
-    clerkBubbleEl.style.top = Math.round(cRect.top) + "px";
+    clerkBubbleEl.style.left = `${Math.round(cRect.left)}px`;
+    clerkBubbleEl.style.top = `${Math.round(cRect.top)}px`;
   }
 }

@@ -35,7 +35,7 @@ for (const m of blocks) {
   const ur = m[2].trim();
   cssLines.push(`@font-face{font-family:"Pretendard";font-style:normal;font-display:swap;font-weight:45 920;src:url("/vendor/pretendard/woff2-dynamic-subset/PretendardVariable.subset.${idx}.woff2") format("woff2-variations");unicode-range:${ur}}`);
 }
-await writeFile(join(destPretendardDir, "pretendard-dynamic-subset.css"), cssLines.join("\n") + "\n");
+await writeFile(join(destPretendardDir, "pretendard-dynamic-subset.css"), `${cssLines.join("\n")}\n`);
 await copyFile(join(root, "dist", "LICENSE.txt"), join(destVendorDir, "pretendard.LICENSE"));
 await copyFile(join(root, "dist", "LICENSE.txt"), join(destPretendardDir, "LICENSE.txt"));
 console.log(`copied pretendard ${pkg.version} dynamic subset (${files.length} files) and the OFL license`);

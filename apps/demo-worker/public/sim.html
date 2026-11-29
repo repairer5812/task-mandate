@@ -89,6 +89,22 @@
         </div>
         <div class="reject-buttons" id="reject-buttons"></div>
       </div>
+      <section class="audit-box" id="audit-box" hidden>
+        <span class="audit-title">감사 증명</span>
+        <div class="audit-badges">
+          <span class="audit-badge" id="audit-sig-status">사이트 Ed25519 서명 확인됨</span>
+          <span class="audit-badge" id="audit-inc-status">RFC 9162 포함 증명 통과</span>
+          <span class="audit-badge" id="audit-cons-status">일관성 증명 통과</span>
+        </div>
+        <details class="audit-details">
+          <summary>원문 증명</summary>
+          <pre class="audit-raw" id="audit-raw"></pre>
+        </details>
+        <div class="audit-actions">
+          <button type="button" class="tamper-btn" id="tamper-audit-btn">위변조 검증 시험</button>
+          <span class="audit-tamper" id="audit-tamper-status"></span>
+        </div>
+      </section>
       <ol class="feed" id="slip-list" aria-live="polite"></ol>
     </section>
   </div>

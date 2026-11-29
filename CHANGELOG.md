@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.0
+
+Published as 0.2.0. Experimental.
+
+- Pilot profile `urn:task-mandate:pilot:online:1` for one reservation task. SQLite lives in `apps/pilot-site`. PostgreSQL lives in `@task-mandate/store-pg`. v0 issuance and `verifyRequest` stay as in 0.1.0. See [docs/INTEGRATION.md](docs/INTEGRATION.md) and [docs/profiles/online-v1.md](docs/profiles/online-v1.md).
+- Pilot audit log: Ed25519 signed receipts, an RFC 9162 Merkle tree, retained public keys after rotation, and an owner page that pins those keys and refuses a smaller tree.
+- The pilot app requires a persistent audit key and a handler secret. Test sessions stay off unless `allowTestAuth` is set. Rate limits run before signature checks. Stored nonces are capped. `GET /pilot` sends a nonce content security policy.
+- `taskMandate` and `taskMandateOnline` take an optional `rateLimiter`. A hit over the limit returns 429 before verification.
+- The demo Worker can reject a stopped delegation at once with `REVOKED`, check Merkle proofs in the browser, and show a signed tree head on `/civil`. See [docs/DEMO.md](docs/DEMO.md).
+
 ## 0.1.0
 
 First release. Experimental.

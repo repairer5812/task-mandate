@@ -3,11 +3,14 @@ import { type MandateEnv, taskMandate } from "@task-mandate/node";
 import { Hono } from "hono";
 import { DEMO_BODY_LIMIT, readBodyWithin } from "./body-limit.js";
 import { mountCivil } from "./civil.js";
+import type { CivilAudit } from "./civil-audit.js";
 import { CIVIL_LIMIT, CIVIL_WINDOW_SEC, type CivilLimiter, memoryCivilLimiter } from "./civil-limiter.js";
 import { type CivilLog, memoryCivilLog } from "./civil-log.js";
 import { memorySeatBook, type SeatBook } from "./seats.js";
 import { mountSim, type SimOptions } from "./sim.js";
 
+export type { CivilAppliedResult, CivilAudit, CivilAuditConsistency, CivilAuditHead, CivilAuditProof, CivilRevokedResult } from "./civil-audit.js";
+export { CIVIL_AUTHORITY_ID, CIVIL_REVOKE_DOMAIN, civilTaskRef, memoryCivilAudit, verifySignedCivilRevoke } from "./civil-audit.js";
 export { CIVIL_SERVICES } from "./civil-data.js";
 export type { CivilLimiter, CivilWindowRow } from "./civil-limiter.js";
 export { advanceCivilWindow, CIVIL_LIMIT, CIVIL_WINDOW_SEC, civilWindowCutoff, memoryCivilLimiter } from "./civil-limiter.js";
@@ -38,7 +41,7 @@ interface DemoBase {
   minSwitchSec?: number;
 }
 
-export type DemoOptions = DemoBase & { seats?: Record<string, number>; seatBook?: SeatBook; civilLog?: CivilLog; civilLimiter?: CivilLimiter; reserveLimiter?: CivilLimiter; reserveBodyLimit?: number; sim?: SimOptions };
+export type DemoOptions = DemoBase & { seats?: Record<string, number>; seatBook?: SeatBook; civilLog?: CivilLog; civilAudit?: CivilAudit; civilLimiter?: CivilLimiter; reserveLimiter?: CivilLimiter; reserveBodyLimit?: number; sim?: SimOptions };
 
 function verifierConfig(options: DemoOptions): VerifierConfig {
   return {
@@ -124,7 +127,7 @@ export function createApp(options: DemoOptions): Hono<MandateEnv> {
     },
   );
   // Rate limiting is opt-in. Tests send more applications than the public limit allows.
-  mountCivil(app, { mandate, civilLog: options.civilLog ?? memoryCivilLog(), ...(options.civilLimiter ? { civilLimiter: options.civilLimiter } : {}), now });
+  mountCivil(app, { mandate, origin: options.origin, civilLog: options.civilLog ?? memoryCivilLog(), ...(options.civilLimiter ? { civilLimiter: options.civilLimiter } : {}), ...(options.civilAudit ? { civilAudit: options.civilAudit } : {}), now });
   mountSim(app, { origin: options.origin, now, sim: options.sim ?? {} });
   return app;
 }

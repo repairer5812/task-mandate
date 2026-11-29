@@ -1,0 +1,8 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://task-mandate.example/contracts/online-v1/reservation.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["facility", "slot", "seats", "operationId"],
+  "properties": { "facility": { "type": "string", "minLength": 1 }, "slot": { "type": "string", "minLength": 1 }, "seats": { "type": "integer", "minimum": 1 }, "operationId": { "type": "string", "minLength": 1, "maxLength": 128 } }
+}

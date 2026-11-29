@@ -1,6 +1,6 @@
 {
   "name": "@task-mandate/cli",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Command-line tool (tm) for task-mandate: key generation, mandate issuance and inspection, chunked delegation, and mock identity provider attestations.",
   "license": "Apache-2.0",
   "type": "module",

@@ -1,6 +1,6 @@
 {
   "name": "@task-mandate/core",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Core mandate issuance, verification, person attestation helpers, chunk renewal planning, the Store interface, and memoryStore for task-mandate.",
   "license": "Apache-2.0",
   "type": "module",

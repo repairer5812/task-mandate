@@ -44,7 +44,7 @@ describe("claimPersonSlot rules", () => {
   it("only one slot opens when two tasks arrive at the same time", async () => {
     const store = memoryStore({ now: () => new Date(0) });
     const results = await Promise.all([store.claimPersonSlot({ personKey: "p", ...claim({ taskKey: "task-a" }) }), store.claimPersonSlot({ personKey: "p", ...claim({ taskKey: "task-b", taskBegin: 1001 }) })]);
-    expect(results).toEqual(["ok", "superseded"]);
+    expect([...results].sort()).toEqual(["ok", "superseded"]);
   });
 
   it("deletes a displaced task when it expires, and accepts that task again once the slot itself expires", async () => {

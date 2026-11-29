@@ -1,6 +1,7 @@
 import type { PersonSlotClaim } from "@task-mandate/core";
 import { advanceAction, applyPersonClaim, type PersonState, prunePersonState } from "@task-mandate/core/internal";
 import { advanceCivilWindow, type CivilLogEntry, civilWindowCutoff, type SeatResult } from "@task-mandate/demo-site";
+import { clearAuditTables, ensureAuditSchema } from "./audit-sql";
 import { parseSeats } from "./config";
 import { decodeKey, encodeKey } from "./keys";
 import { clearSimTables, ensureSimSchema } from "./sim-sql";
@@ -84,6 +85,7 @@ function one(sql: Sql, query: string, ...bindings: unknown[]): Record<string, un
 export function ensureSchema(sql: Sql): void {
   sql.exec(SCHEMA);
   ensureSimSchema(sql);
+  ensureAuditSchema(sql);
 }
 
 export function seedSeats(sql: Sql, raw: string, force: boolean): void {
@@ -197,6 +199,7 @@ export function clearRecords(sql: Sql): void {
   sql.exec("DELETE FROM civil_log");
   sql.exec("DELETE FROM civil_limit");
   clearSimTables(sql);
+  clearAuditTables(sql);
 }
 
 function textOrNull(value: unknown): string | null {

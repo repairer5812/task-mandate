@@ -30,6 +30,7 @@ body{min-height:100vh;display:flex;flex-direction:column}
 .clock{margin-left:auto;font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:clamp(20px, 1.6vw, 30px)}
 .lead{font-size:clamp(17px, 1.25vw, 24px);color:var(--ink-2);padding:clamp(14px, 1.2vw, 24px) clamp(16px, 3.4vw, 64px) 0;line-height:1.5}
 .conn{margin:12px clamp(16px, 3.4vw, 64px) 0;background:var(--paper);border:1px solid var(--crimson);color:var(--crimson-deep);font-size:20px;font-weight:700;padding:10px 16px}
+.audit-bar{margin:12px clamp(16px, 3.4vw, 64px) 0;background:var(--paper);border:1px solid var(--rule);padding:10px 16px;font-size:clamp(14px, 1vw, 16px);line-height:1.45;font-family:var(--mono)}
 main{flex:1;display:grid;grid-template-columns:minmax(0,420px) minmax(0,1fr);grid-template-rows:auto 1fr;align-items:start;gap:clamp(20px, 2.5vw, 48px);padding:clamp(16px, 1.5vw, 28px) clamp(16px, 3.4vw, 64px) 40px}
 h2{font-size:clamp(17px, 1.15vw, 22px);font-weight:700;color:var(--ink-2);margin-bottom:12px}
 .services{list-style:none}
@@ -72,6 +73,7 @@ h2{font-size:clamp(17px, 1.15vw, 22px);font-weight:700;color:var(--ink-2);margin
 <body>
 <header class="bar"><h1>모의 민원 창구</h1><span class="mock">모의</span><span class="clock" id="clock" role="timer" aria-label="지금 시각">00:00:00</span></header>
 <p class="lead">AI 에이전트가 위임장을 들고 오면 이 사이트가 확인합니다. 실제 민원은 접수되지 않습니다.</p>
+<p class="audit-bar" id="audit-bar" role="status" hidden></p>
 <p class="conn" id="conn-banner" role="status" hidden>연결을 기다리는 중</p>
 <main>
 <section aria-labelledby="h-services"><h2 id="h-services">민원 목록</h2><ul class="services" id="service-list"></ul></section>
@@ -93,7 +95,8 @@ h2{font-size:clamp(17px, 1.15vw, 22px);font-weight:700;color:var(--ink-2);margin
     ["too-large", "요청이 너무 큽니다"],
     ["bad-request", "요청 형식이 잘못되었습니다"],
     ["not-found", "신청할 수 있는 민원이 아닙니다"],
-    ["rate-limited", "요청이 너무 잦습니다"]
+    ["rate-limited", "요청이 너무 잦습니다"],
+    ["REVOKED", "본인이 즉시 철회한 위임장입니다"]
   ]);
 
   const MOCK_SERVICES = [
@@ -143,7 +146,7 @@ h2{font-size:clamp(17px, 1.15vw, 22px);font-weight:700;color:var(--ink-2);margin
       else if (p.type === "minute") m = p.value;
       else if (p.type === "second") s = p.value;
     }
-    return h + ":" + m + ":" + s;
+    return `${h}:${m}:${s}`;
   }
 
   function resolveServiceTitle(serviceId) {
@@ -199,7 +202,7 @@ h2{font-size:clamp(17px, 1.15vw, 22px);font-weight:700;color:var(--ink-2);margin
       const base = [e.at ?? "", e.status ?? "", e.code ?? "", e.service ?? "", e.task ?? ""].join("|");
       const nextCount = (counts.get(base) || 0) + 1;
       counts.set(base, nextCount);
-      keys[i] = base + "#" + nextCount;
+      keys[i] = `${base}#${nextCount}`;
     }
     return keys;
   }
@@ -229,7 +232,7 @@ h2{font-size:clamp(17px, 1.15vw, 22px);font-weight:700;color:var(--ink-2);margin
 
       const isPass = entry.status === 200;
       const li = document.createElement("li");
-      li.className = "slip " + (isPass ? "is-pass" : "is-deny") + (i === 0 ? " is-latest" : "") + (isNew ? " is-new" : "");
+      li.className = `slip ${isPass ? "is-pass" : "is-deny"}${i === 0 ? " is-latest" : ""}${isNew ? " is-new" : ""}`;
 
       const noEl = document.createElement("span");
       noEl.className = "slip-no";
@@ -269,7 +272,7 @@ h2{font-size:clamp(17px, 1.15vw, 22px);font-weight:700;color:var(--ink-2);margin
 
   async function loadServices() {
     const res = await fetch("/civil/services", { cache: "no-store", signal: AbortSignal.timeout(4000) });
-    if (!res.ok) throw new Error("services status " + res.status);
+    if (!res.ok) throw new Error(`services status ${res.status}`);
     const data = await res.json();
     if (!data || !Array.isArray(data.services)) throw new Error("invalid services");
     renderServices(data.services);
@@ -278,7 +281,7 @@ h2{font-size:clamp(17px, 1.15vw, 22px);font-weight:700;color:var(--ink-2);margin
 
   async function loadLog() {
     const res = await fetch("/civil/log", { cache: "no-store", signal: AbortSignal.timeout(4000) });
-    if (!res.ok) throw new Error("log status " + res.status);
+    if (!res.ok) throw new Error(`log status ${res.status}`);
     const data = await res.json();
     if (!data || !Array.isArray(data.entries)) throw new Error("invalid log");
     renderLog(data.entries, true);
@@ -320,5 +323,6 @@ h2{font-size:clamp(17px, 1.15vw, 22px);font-weight:700;color:var(--ink-2);margin
   }
 })();
 </script>
+<script type="module" src="/js/civil-audit.js"></script>
 </body>
 </html>

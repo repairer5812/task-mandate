@@ -30,7 +30,7 @@ export function createFallback2D(container) {
 
     const badge = document.createElement("span");
     badge.className = "f2d-step-no";
-    badge.textContent = String(item.step) + "단계";
+    badge.textContent = `${String(item.step)}단계`;
 
     const name = document.createElement("strong");
     name.className = "f2d-step-name";
@@ -52,13 +52,23 @@ export function createFallback2D(container) {
   mandateLine.className = "f2d-mandate";
   mandateLine.textContent = "위임장 상태: 아직 발급 전입니다.";
 
+  const paperLine = document.createElement("p");
+  paperLine.className = "f2d-paper";
+  paperLine.hidden = true;
+
+  const otherBadge = document.createElement("p");
+  otherBadge.className = "f2d-other-agent";
+  otherBadge.hidden = true;
+  otherBadge.textContent = "다른 에이전트 (로얄 블루)";
+
   const agentLine = document.createElement("p");
   agentLine.className = "f2d-line";
   agentLine.textContent = "에이전트: 대기석에서 명령을 기다리고 있습니다.";
 
   const clerkLine = document.createElement("p");
   clerkLine.className = "f2d-line";
-  clerkLine.textContent = "2번 창구 직원: 위임장과 서명이 들어오면 검증합니다.";
+  let activeCounter = 2;
+  let clerkBody = "위임장과 서명이 들어오면 검증합니다.";
 
   const stampRow = document.createElement("div");
   stampRow.className = "f2d-stamp-row";
@@ -70,7 +80,8 @@ export function createFallback2D(container) {
   stampReason.className = "f2d-stamp-reason";
   stampRow.append(stampBadge, stampReason);
 
-  dialogBox.append(mandateLine, agentLine, clerkLine, stampRow);
+  dialogBox.append(mandateLine, paperLine, otherBadge, agentLine, clerkLine, stampRow);
+  paintClerk();
   bodyGrid.append(stepListEl, dialogBox);
   wrap.append(head, bodyGrid);
   container.replaceChildren(wrap);
@@ -92,20 +103,52 @@ export function createFallback2D(container) {
     }
   }
 
+  function paintClerk() {
+    clerkLine.textContent = `${activeCounter}번 창구 직원: ${clerkBody}`;
+  }
+
+  function setCounter(counterNumber) {
+    const n = Number(counterNumber);
+    activeCounter = n === 1 || n === 2 || n === 3 ? n : 2;
+    paintClerk();
+  }
+
+  function setAgentAppearance(mode) {
+    otherBadge.hidden = mode !== "other-agent";
+  }
+
+  function setMandateStyle(style) {
+    if (style === "expired") {
+      paperLine.hidden = false;
+      paperLine.className = "f2d-paper is-expired";
+      paperLine.textContent = "만료된 위임장 (낡고 찢어진 상태)";
+      return;
+    }
+    if (style === "revoked") {
+      paperLine.hidden = false;
+      paperLine.className = "f2d-paper is-revoked";
+      paperLine.textContent = "철회된 위임장 (철회됨)";
+      return;
+    }
+    paperLine.hidden = true;
+    paperLine.className = "f2d-paper";
+    paperLine.textContent = "";
+  }
+
   function setInterpretation(interpreted) {
     if (!interpreted?.service) {
       mandateLine.textContent = "위임장 상태: 할 수 없는 일입니다. 다시 말씀해 주세요.";
       return;
     }
-    mandateLine.textContent = "해석 결과: " + (interpreted.title || interpreted.service) + " / 기간 " + formatDurationKo(previewIssuedDurationSec(interpreted.durationSec)) + " / 횟수 " + formatActionsKo(interpreted.maxActions) + " (" + formatSourceKo(interpreted.source) + ")";
+    const title = interpreted.title || interpreted.service;
+    mandateLine.textContent = `해석 결과: ${title} / 기간 ${formatDurationKo(previewIssuedDurationSec(interpreted.durationSec))} / 횟수 ${formatActionsKo(interpreted.maxActions)} (${formatSourceKo(interpreted.source)})`;
   }
 
   function setDialogue(agentText, clerkText) {
-    if (agentText) {
-      agentLine.textContent = "에이전트: " + agentText;
-    }
+    if (agentText) agentLine.textContent = `에이전트: ${agentText}`;
     if (clerkText) {
-      clerkLine.textContent = "2번 창구 직원: " + clerkText;
+      clerkBody = clerkText;
+      paintClerk();
     }
   }
 
@@ -115,18 +158,22 @@ export function createFallback2D(container) {
       return;
     }
     stampRow.hidden = false;
-    stampRow.className = "f2d-stamp-row " + (result.ok ? "is-pass" : "is-deny");
+    stampRow.className = `f2d-stamp-row ${result.ok ? "is-pass" : "is-deny"}`;
     stampBadge.textContent = result.ok ? "접수" : "반려";
-    stampReason.textContent = result.title + " - " + result.reason;
+    stampReason.textContent = `${result.title} - ${result.reason}`;
   }
 
   function reset() {
     setStep(1);
+    activeCounter = 2;
     mandateLine.textContent = "위임장 상태: 아직 발급 전입니다.";
     agentLine.textContent = "에이전트: 대기석에서 명령을 기다리고 있습니다.";
-    clerkLine.textContent = "2번 창구 직원: 위임장과 서명이 들어오면 검증합니다.";
+    clerkBody = "위임장과 서명이 들어오면 검증합니다.";
+    paintClerk();
     stampRow.hidden = true;
+    setAgentAppearance("normal");
+    setMandateStyle("fresh");
   }
 
-  return { setStep, setInterpretation, setDialogue, setVerdict, reset };
+  return { setStep, setCounter, setAgentAppearance, setMandateStyle, setInterpretation, setDialogue, setVerdict, reset };
 }

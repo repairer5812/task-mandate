@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>과업 위임장</title>
-<meta name="description" content="AI 에이전트에게 비밀번호 대신 일 하나만 맡기는 위임장을 시연합니다. 실제 민원은 접수되지 않습니다.">
+<meta name="description" content="npm 0.2.0의 v0는 오프라인 위임장 검증입니다. 파일럿 철회와 감사 로그는 hono와 store-pg에 있습니다. 이 사이트의 /sim과 /civil은 그 화면을 시험합니다.">
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#8b1538">
 <link rel="icon" href="/favicon.ico" sizes="48x48">
@@ -21,7 +21,7 @@
   --gutter:clamp(16px, 4vw, 72px);
 }
 *{box-sizing:border-box;margin:0;padding:0}
-html{word-break:keep-all;background:var(--ground);color:var(--ink);font-family:var(--font);-webkit-text-size-adjust:100%;scrollbar-color:var(--rule) var(--ground)}
+html{word-break:keep-all;background:var(--ground);color:var(--ink);font-family:var(--font);-webkit-text-size-adjust:100%;scrollbar-color:var(--rule) var(--ground);overflow-x:clip}
 body{line-height:1.6;font-size:clamp(17px, 1.15vw, 20px)}
 ::selection{background:var(--crimson);color:#fff}
 :focus-visible{outline:3px solid var(--crimson);outline-offset:3px}
@@ -29,26 +29,49 @@ a{color:var(--crimson-deep);text-underline-offset:.2em;text-decoration-thickness
 a:hover{text-decoration-thickness:2px}
 .wrap{max-width:1240px;margin:0 auto;padding:0 var(--gutter)}
 
+footer{border-top:1px solid var(--rule);padding:32px 0 48px;font-size:15px;color:var(--ink-2)}
+.foot-wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}
+
 .bar{background:var(--crimson);color:#fff}
-.bar .wrap{display:flex;align-items:center;gap:16px;min-height:64px}
+.bar .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:12px 16px;min-height:64px;padding-top:10px;padding-bottom:10px}
 .brand{font-size:clamp(20px, 1.6vw, 26px);font-weight:800;letter-spacing:-.02em;white-space:nowrap}
 .mock{font-size:14px;font-weight:700;border:2px solid #fff;border-radius:6px;padding:1px 8px;white-space:nowrap}
-.bar a{color:#fff;margin-left:auto;font-weight:600;white-space:nowrap}
+.bar nav{margin-left:auto;display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;font-size:16px}
+.bar a{color:#fff;font-weight:600;white-space:nowrap}
 
-.hero{padding:clamp(40px, 6vw, 96px) 0 clamp(48px, 6vw, 104px)}
-.hero .wrap{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);gap:clamp(32px, 5vw, 88px);align-items:center}
+.hero{padding:clamp(32px, 5vw, 72px) 0 clamp(40px, 5vw, 80px)}
+.hero .wrap{display:block}
+.intro{width:100%;margin:28px 0 0}
+.intro-frame{position:relative}
+.intro video{display:block;width:100%;height:auto;background:#1a1a1a}
+.intro-play{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);min-width:168px;min-height:64px;padding:0 22px;border:0;border-radius:8px;background:var(--crimson);color:#fff;font:inherit;font-size:22px;font-weight:800;cursor:pointer}
+.intro-play:hover{background:var(--crimson-deep)}
+.intro figcaption{margin:12px 0 0;color:var(--ink-2);font-size:16px}
+.intro figcaption p+p{margin-top:8px}
+.plain{list-style:none;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin-top:28px}
+.plain li{background:var(--paper);border:1px solid var(--rule);padding:14px 14px 18px}
+.plain .n{font-family:var(--mono);font-size:13px;font-weight:700;color:var(--crimson-deep)}
+.plain h3{margin-top:8px;font-size:18px;font-weight:800;letter-spacing:-.02em;line-height:1.35}
+.plain p{margin-top:8px;color:var(--ink-2);font-size:15px;line-height:1.55}
+.plain svg{display:block;width:100%;height:72px}
+.tree{margin-top:28px;background:var(--paper);border:1px solid var(--rule);padding:clamp(16px,2vw,28px)}
+.tree-scroll{margin-top:16px}
+.tree-scroll svg{display:block;width:min(100%,880px);height:auto}
+.tree-hint{display:none;margin-top:8px;font-size:14px;color:var(--ink-2)}
+.tree text{font-family:var(--font);font-size:14px;fill:var(--ink)}
 h1{font-size:clamp(34px, 4.2vw, 64px);font-weight:800;letter-spacing:-.035em;line-height:1.15;text-wrap:balance}
 h1 em{font-style:normal;color:var(--crimson);white-space:nowrap}
-.lede{margin-top:24px;font-size:clamp(18px, 1.4vw, 23px);color:var(--ink-2);max-width:34em}
-.actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:36px}
+.lede{margin-top:24px;font-size:clamp(18px, 1.4vw, 23px);color:var(--ink-2);max-width:36em}
+.actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:32px}
 .btn{display:inline-flex;align-items:center;min-height:56px;padding:0 26px;font-size:19px;font-weight:700;text-decoration:none;border:2px solid var(--crimson);transition:background-color .15s,color .15s}
 .btn.primary{background:var(--crimson);color:#fff}
 .btn.primary:hover{background:var(--crimson-deep);border-color:var(--crimson-deep)}
 .btn.ghost{background:var(--paper);color:var(--crimson-deep)}
 .btn.ghost:hover{background:#f7e9ed}
 .note{margin-top:16px;font-size:16px;color:var(--ink-2)}
+.jump{display:flex;flex-wrap:wrap;gap:10px 20px;margin-top:14px;font-size:16px;font-weight:600}
 
-.mandate{background:var(--paper);border:1px solid var(--rule);padding:clamp(22px, 2.4vw, 40px);position:relative}
+.mandate{background:var(--paper);border:1px solid var(--rule);padding:clamp(22px, 2.4vw, 40px);position:relative;max-width:720px;margin-top:36px}
 .mandate h2{font-size:clamp(22px, 1.8vw, 28px);font-weight:800;letter-spacing:.3em;text-align:center;padding-bottom:18px;border-bottom:3px double var(--ink)}
 .mandate dl{display:grid;grid-template-columns:auto minmax(0,1fr);margin-top:6px}
 .mandate dt,.mandate dd{padding:14px 0;border-bottom:1px solid var(--rule)}
@@ -61,7 +84,8 @@ h1 em{font-style:normal;color:var(--crimson);white-space:nowrap}
 
 section{padding:clamp(56px, 7vw, 112px) 0;border-top:1px solid var(--rule)}
 h2.title{font-size:clamp(26px, 2.6vw, 40px);font-weight:800;letter-spacing:-.025em;line-height:1.25;text-wrap:balance}
-.copy{margin-top:16px;color:var(--ink-2);max-width:36em}
+h3.sub{margin-top:52px;font-size:clamp(21px, 1.8vw, 28px);font-weight:800;letter-spacing:-.02em}
+.copy{margin-top:16px;color:var(--ink-2);max-width:42em}
 
 .check .wrap{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:clamp(32px, 5vw, 80px);align-items:start}
 .check .copy a{font-weight:700}
@@ -75,25 +99,33 @@ h2.title{font-size:clamp(26px, 2.6vw, 40px);font-weight:800;letter-spacing:-.025
 .pass .stamp{border-style:double;border-width:5px}
 .deny span,.deny .stamp{color:var(--crimson)}
 
-table{width:100%;border-collapse:collapse;margin-top:36px;background:var(--paper);border:1px solid var(--rule)}
+table{width:100%;border-collapse:collapse;margin-top:32px;background:var(--paper);border:1px solid var(--rule)}
 caption{text-align:left}
 th,td{text-align:left;vertical-align:top;padding:18px clamp(14px, 1.6vw, 28px);border-bottom:1px solid var(--rule)}
 thead th{font-size:16px;color:var(--ink-2);font-weight:700;background:var(--ground)}
 tbody th{font-weight:700;white-space:nowrap}
 td.mandated{font-weight:700;color:var(--crimson-deep)}
 
+.steps{list-style:none;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:32px}
+.step{background:var(--paper);border:1px solid var(--rule);border-top:4px solid var(--crimson);padding:clamp(18px, 2vw, 28px)}
+.step .num{display:inline-block;font-family:var(--mono);font-size:14px;font-weight:700;color:var(--crimson-deep);letter-spacing:.08em}
+.step h3{margin-top:6px;font-size:clamp(19px, 1.4vw, 24px);font-weight:800;letter-spacing:-.015em}
+.step p{margin-top:10px;color:var(--ink-2);font-size:clamp(16px, 1.1vw, 18px)}
+.step code{font-family:var(--mono);font-size:.9em;color:var(--ink)}
+
 .dev .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(32px, 5vw, 80px)}
-pre{margin-top:24px;background:var(--ink);color:#f1f0ee;font-family:var(--mono);font-size:16px;padding:18px 20px;white-space:pre-wrap;overflow-wrap:anywhere}
-.links{list-style:none;margin-top:24px;display:flex;flex-direction:column;gap:10px;font-size:19px;font-weight:700}
+pre{margin-top:24px;background:var(--ink);color:#f1f0ee;font-family:var(--mono);font-size:15px;padding:18px 20px;white-space:pre-wrap;overflow-wrap:anywhere}
+.pkg{list-style:none;margin-top:20px;border-top:1px solid var(--rule)}
+.pkg li{padding:10px 0;border-bottom:1px solid var(--rule);font-size:16px}
+.pkg b{font-family:var(--mono);font-size:15px;margin-right:8px}
+.pkg span{color:var(--ink-2)}
+.links{list-style:none;margin-top:22px;display:flex;flex-direction:column;gap:10px;font-size:18px;font-weight:700}
 .std{list-style:none;margin-top:20px}
 .std li{padding:12px 0;border-bottom:1px solid var(--rule)}
 .std li:first-child{border-top:1px solid var(--rule)}
 .std b{display:block}
 .std span{color:var(--ink-2);font-size:16px}
-.small{margin-top:28px;font-size:16px;color:var(--ink-2)}
-
-footer{border-top:1px solid var(--rule);padding:32px 0 48px;font-size:15px;color:var(--ink-2)}
-footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}
+.small{margin-top:24px;font-size:16px;color:var(--ink-2)}
 
 @media (prefers-reduced-motion:no-preference){
   .signed .stamp{animation:press .5s .35s cubic-bezier(.16,1,.3,1) both}
@@ -101,10 +133,14 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}
 @keyframes press{from{transform:rotate(-6deg) scale(1.7);opacity:0}to{transform:rotate(-6deg) scale(1);opacity:1}}
 
 @media (max-width:900px){
-  .hero .wrap,.check .wrap,.dev .wrap{grid-template-columns:minmax(0,1fr)}
+  .hero .wrap,.check .wrap,.dev .wrap,.steps,.plain{grid-template-columns:minmax(0,1fr)}
+  .tree-hint{display:block}
+  .tree-scroll{overflow-x:auto}
+  .tree-scroll svg{width:880px;max-width:none;height:280px}
 }
 @media (max-width:560px){
   .bar .mock{display:none}
+  .bar nav{margin-left:0;width:100%}
   .btn{width:100%;justify-content:center}
   .mandate dl{grid-template-columns:minmax(0,1fr)}
   .mandate dt{padding:12px 0 0;border-bottom:0}
@@ -114,7 +150,7 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}
   thead{display:none}
   table,tbody,tr,th,td{display:block}
   tr{border-bottom:1px solid var(--rule)}
-  tbody th{padding:16px 16px 4px;border-bottom:0}
+  tbody th{padding:16px 16px 4px;border-bottom:0;white-space:normal}
   td{padding:4px 16px;border-bottom:0}
   td:last-child{padding-bottom:16px}
   td::before{content:attr(data-label);display:block;font-size:14px;font-weight:600;color:var(--ink-2)}
@@ -126,7 +162,12 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}
   <div class="wrap">
     <span class="brand">과업 위임장</span>
     <span class="mock">모의 시연</span>
-    <a href="https://github.com/repairer5812/task-mandate">GitHub</a>
+    <nav aria-label="주요 메뉴">
+      <a href="#concept">쉬운 설명</a>
+      <a href="#arch">기술 구조</a>
+      <a href="#dev">개발자</a>
+      <a href="https://github.com/repairer5812/task-mandate">GitHub</a>
+    </nav>
   </div>
 </header>
 
@@ -135,12 +176,56 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}
     <div class="wrap">
       <div>
         <h1>AI 에이전트에게 <em>비밀번호 대신</em> 위임장을 건넵니다</h1>
-        <p class="lede">위임장에는 맡긴 일 하나, 기간, 횟수가 적혀 있습니다. 웹사이트는 그 범위 안의 요청만 받고, 나머지는 이유를 붙여 반려합니다.</p>
+        <p class="lede">위임장에는 맡긴 일 하나, 기간, 횟수가 적혀 있습니다. 웹사이트는 매 요청의 서명과 범위를 직접 확인합니다. npm 0.2.0의 v0는 오프라인 위임장 검증입니다. 파일럿 철회와 감사 로그는 hono와 store-pg에 있습니다. 이 사이트의 /sim에서는 즉시 철회(REVOKED), 브라우저 머클 증명과 위변조 탐지를, /civil에서는 라이브 STH 모니터를 시험할 수 있습니다.</p>
+        <figure class="intro">
+          <div class="intro-frame">
+            <video id="intro-sim" controls autoplay loop playsinline preload="auto" poster="/media/intro-sim-poster.jpg" width="1920" height="1080">
+              <source src="/media/intro-sim.mp4" type="video/mp4">
+              <track src="/media/intro-sim.ko.vtt" kind="captions" srclang="ko" label="한국어">
+            </video>
+            <button type="button" class="intro-play" id="intro-play" hidden>소리 켜고 재생</button>
+          </div>
+          <figcaption id="intro-note">
+            <p>60초 모의 시연입니다. 말로 기초연금 신청을 맡기면 브라우저가 위임장에 서명합니다. 에이전트는 그 위임장만 들고 1번 창구로 갑니다. 범위 안이면 접수됩니다. 지금 바로 철회하면 다음 신청은 거절됩니다.</p>
+            <p>영상 안의 글과 같은 내용입니다. 소리에는 직접 만든 빠른 음악만 있고 말은 없습니다.</p>
+          </figcaption>
+        </figure>
+        <script>
+          (function () {
+            var video = document.getElementById("intro-sim");
+            var button = document.getElementById("intro-play");
+            var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+            function showButton() { button.hidden = false; }
+            function start() {
+              video.muted = false;
+              var pending = video.play();
+              if (pending && pending.catch) pending.catch(function (error) { console.warn("intro video", error); showButton(); });
+            }
+            if (reduce) {
+              video.removeAttribute("autoplay");
+              video.pause();
+              showButton();
+            }
+            button.addEventListener("click", start);
+            video.addEventListener("play", function () { button.hidden = true; });
+            window.setTimeout(function () {
+              if (reduce) return;
+              if (!video.paused && video.currentTime > 0) return;
+              console.warn("intro video did not start", video.error && video.error.code, video.paused, video.readyState);
+              showButton();
+            }, 3000);
+          })();
+        </script>
         <div class="actions">
           <a class="btn primary" href="/sim">음성으로 맡겨 보기</a>
           <a class="btn ghost" href="/civil">창구 기록 보기</a>
         </div>
         <p class="note">모의 시연입니다. 실제 민원은 접수되지 않습니다.</p>
+        <p class="jump">
+          <a href="#concept">비개발자, 정책 담당자: 쉬운 설명 보기</a>
+          <a href="#arch">개발자, 연구자: 기술 구조 보기</a>
+          <a href="#dev">빠른 시작 보기</a>
+        </p>
       </div>
       <article class="mandate" aria-label="위임장 예시">
         <h2>위임장</h2>
@@ -155,6 +240,93 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}
       </article>
     </div>
   </div>
+
+  <section id="concept" aria-labelledby="plain-title">
+    <div class="wrap">
+      <h2 class="title" id="plain-title">한 장으로 보면 이렇습니다</h2>
+      <p class="copy">어려운 이름은 뒤에서 설명합니다. 사람이 에이전트에게 맡기는 일은 종이 한 장이라고 생각하면 됩니다.</p>
+      <ol class="plain">
+        <li>
+          <svg viewBox="0 0 160 72" aria-hidden="true">
+            <rect x="46" y="8" width="68" height="56" rx="4" fill="#fff" stroke="#1a1a1a" stroke-width="2"/>
+            <path d="M58 24h44M58 34h36M58 44h28" stroke="#8b1538" stroke-width="3"/>
+          </svg>
+          <span class="n">01</span>
+          <h3>할 일은 하나만 적습니다</h3>
+          <p>일, 기간, 횟수를 적고 서명합니다. 영상에서는 기초연금 신청, 10분, 1번이었습니다.</p>
+        </li>
+        <li>
+          <svg viewBox="0 0 160 72" aria-hidden="true">
+            <circle cx="52" cy="36" r="14" fill="none" stroke="#1a1a1a" stroke-width="3"/>
+            <circle cx="52" cy="36" r="4" fill="#8b1538"/>
+            <path d="M66 36h42M96 36v12M108 36v8" stroke="#1a1a1a" stroke-width="3"/>
+          </svg>
+          <span class="n">02</span>
+          <h3>비밀번호는 주지 않습니다</h3>
+          <p>서명은 그 사람의 열쇠로만 만들 수 있습니다. 에이전트에게는 그 종이만 갑니다.</p>
+        </li>
+        <li>
+          <svg viewBox="0 0 160 72" aria-hidden="true">
+            <circle cx="46" cy="22" r="8" fill="#8b1538"/>
+            <path d="M46 32c-12 8-16 18-16 28h32c0-10-4-20-16-28z" fill="#1a1a1a"/>
+            <rect x="86" y="22" width="36" height="28" rx="3" fill="#fff" stroke="#8b1538" stroke-width="2"/>
+            <path d="M78 36h8" stroke="#1a1a1a" stroke-width="3"/>
+          </svg>
+          <span class="n">03</span>
+          <h3>그 종이를 들고 갑니다</h3>
+          <p>에이전트는 요청마다 그 종이와, 이번 내용에 대한 자기 서명을 같이 냅니다.</p>
+        </li>
+        <li>
+          <svg viewBox="0 0 160 72" aria-hidden="true">
+            <rect x="28" y="16" width="104" height="40" rx="4" fill="#fff" stroke="#1a1a1a" stroke-width="2"/>
+            <path d="M44 36h28M84 36l8 8 16-18" stroke="#1d6b3a" stroke-width="3" fill="none"/>
+          </svg>
+          <span class="n">04</span>
+          <h3>창구가 스스로 봅니다</h3>
+          <p>발급자에게 묻지 않습니다. 서명이 맞는지, 그 일인지, 횟수가 남았는지를 그 자리에서 확인합니다.</p>
+        </li>
+        <li>
+          <svg viewBox="0 0 160 72" aria-hidden="true">
+            <circle cx="80" cy="36" r="22" fill="none" stroke="#8b1538" stroke-width="4"/>
+            <path d="M68 36h24" stroke="#8b1538" stroke-width="4"/>
+          </svg>
+          <span class="n">05</span>
+          <h3>멈추면 그 일만 멈춥니다</h3>
+          <p>그 위임을 지금 철회하면 다음 요청은 거절됩니다. 이미 찍힌 접수증은 남아서 나중에 남이 대조할 수 있습니다.</p>
+        </li>
+      </ol>
+      <div class="tree">
+        <h3 class="sub" id="tree-title" style="margin-top:0">접수증이 많아지면 이렇게 묶습니다</h3>
+        <p class="copy">창구는 접수증을 두 장씩 묶어 위로 올립니다. 맨 위 값에 창구가 서명합니다. 가운데 한 장이 바뀌면 맨 위 값도 바뀌어 서명이 맞지 않습니다. 목록 전체를 다시 받지 않아도, 그 한 장이 들어 있는지는 짧은 경로만 받아 확인할 수 있습니다.</p>
+        <p class="tree-hint">좁은 화면에서는 그림을 옆으로 밀면 네 장이 모두 보입니다.</p>
+        <div class="tree-scroll">
+        <svg viewBox="0 0 880 280" role="img" aria-labelledby="tree-title">
+          <title>접수증 네 장이 두 단계로 묶여 맨 위 값 하나가 되는 그림</title>
+          <line x1="110" y1="210" x2="250" y2="120" stroke="#d9d6d2" stroke-width="3"/>
+          <line x1="330" y1="210" x2="250" y2="120" stroke="#d9d6d2" stroke-width="3"/>
+          <line x1="550" y1="210" x2="630" y2="120" stroke="#d9d6d2" stroke-width="3"/>
+          <line x1="770" y1="210" x2="630" y2="120" stroke="#d9d6d2" stroke-width="3"/>
+          <line x1="250" y1="90" x2="440" y2="36" stroke="#1a1a1a" stroke-width="3"/>
+          <line x1="630" y1="90" x2="440" y2="36" stroke="#8b1538" stroke-width="3"/>
+          <rect x="40" y="210" width="140" height="48" fill="#fff" stroke="#1a1a1a" stroke-width="2"/>
+          <rect x="260" y="210" width="140" height="48" fill="#fff" stroke="#1a1a1a" stroke-width="2"/>
+          <rect x="480" y="210" width="140" height="48" fill="#f7e9ed" stroke="#8b1538" stroke-width="3"/>
+          <rect x="700" y="210" width="140" height="48" fill="#fff" stroke="#1a1a1a" stroke-width="2"/>
+          <rect x="180" y="90" width="140" height="44" fill="#fff" stroke="#1a1a1a" stroke-width="2"/>
+          <rect x="560" y="90" width="140" height="44" fill="#f7e9ed" stroke="#8b1538" stroke-width="3"/>
+          <rect x="370" y="16" width="140" height="44" fill="#8b1538"/>
+          <text x="110" y="240" text-anchor="middle">접수증 1</text>
+          <text x="330" y="240" text-anchor="middle">접수증 2</text>
+          <text x="550" y="240" text-anchor="middle" fill="#8b1538">3번이 바뀜</text>
+          <text x="770" y="240" text-anchor="middle">접수증 4</text>
+          <text x="250" y="118" text-anchor="middle">왼쪽 묶음</text>
+          <text x="630" y="118" text-anchor="middle" fill="#8b1538">묶음이 바뀜</text>
+          <text x="440" y="44" text-anchor="middle" fill="#fff">맨 위, 창구 서명</text>
+        </svg>
+        </div>
+      </div>
+    </div>
+  </section>
 
   <section class="check" aria-labelledby="check-title">
     <div class="wrap">
@@ -185,38 +357,98 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}
           <tr><th scope="row">기간</th><td data-label="비밀번호를 건넬 때">비밀번호를 바꿀 때까지</td><td class="mandated" data-label="위임장을 건넬 때">적힌 시각까지</td></tr>
           <tr><th scope="row">횟수</th><td data-label="비밀번호를 건넬 때">제한 없음</td><td class="mandated" data-label="위임장을 건넬 때">적힌 횟수까지</td></tr>
           <tr><th scope="row">누가 했는지</th><td data-label="비밀번호를 건넬 때">본인과 구분되지 않음</td><td class="mandated" data-label="위임장을 건넬 때">위임받은 에이전트의 서명이 남음</td></tr>
+          <tr><th scope="row">중간에 멈추기</th><td data-label="비밀번호를 건넬 때">비밀번호 변경, 전체 기기 로그아웃</td><td class="mandated" data-label="위임장을 건넬 때">해당 과업만 즉시 철회(REVOKED)</td></tr>
+          <tr><th scope="row">사후 확인</th><td data-label="비밀번호를 건넬 때">본인 행동과 섞여 구분 불가</td><td class="mandated" data-label="위임장을 건넬 때">사이트 Ed25519 서명 영수증과 감사 로그로 확인</td></tr>
         </tbody>
       </table>
     </div>
   </section>
 
-  <section class="dev" aria-labelledby="dev-title">
+  <section id="arch" aria-labelledby="arch-title">
+    <div class="wrap">
+      <h2 class="title" id="arch-title">비개발자와 개발자를 잇는 4단계 보안 구조</h2>
+      <p class="copy">전송 구간은 TLS로 지키고, 그 위에서 위임장과 매 HTTP 요청, 사이트 영수증까지 모두 비대칭 키 서명으로 검증합니다. 프록시나 엣지 서버를 거쳐도 중간 변조가 통하지 않습니다.</p>
+      <ol class="steps">
+        <li class="step">
+          <span class="num">STEP 01</span>
+          <h3>위임 발급 (Ed25519)</h3>
+          <p>사용자가 자기 개인키로 과업, 대상 웹사이트, 만료 시각, 최대 횟수, 에이전트 공개키를 묶어 <code>SD-JWT VC</code> 형식으로 서명합니다.</p>
+        </li>
+        <li class="step">
+          <span class="num">STEP 02</span>
+          <h3>요청마다 서명 (RFC 9421, RFC 9530)</h3>
+          <p>에이전트는 매 요청의 메서드, 경로, <code>Agent-Mandate</code> 헤더, 본문 SHA-256 해시(<code>Content-Digest</code>)를 자기 키로 서명해 보냅니다.</p>
+        </li>
+        <li class="step">
+          <span class="num">STEP 03</span>
+          <h3>즉시 철회와 동시성 제어</h3>
+          <p>npm 0.2.0의 v0는 위임장에 적힌 횟수와 범위를 오프라인으로 확인합니다. 파일럿은 사이트가 예약을 확정할 때 철회를 반영합니다. 이 사이트의 /sim에서는 소유자가 위임장을 지금 바로 철회하면 다음 신청이 REVOKED로 거절됩니다.</p>
+        </li>
+        <li class="step">
+          <span class="num">STEP 04</span>
+          <h3>서명 영수증과 머클 감사 (RFC 9162)</h3>
+          <p>/civil은 서명된 트리 헤드(STH)를 라이브로 보여 줍니다. /sim은 브라우저에서 머클 포함 증명과 위변조 탐지를 수행합니다. 감사 로그 저장은 @task-mandate/store-pg에 있고, 이 화면은 패키지에 들어 있지 않습니다.</p>
+        </li>
+      </ol>
+
+      <h3 class="sub" id="profile-diff-title">npm 0.2.0 v0 검증과 이 사이트의 시연</h3>
+      <p class="copy">npm 0.2.0의 v0는 발급자에게 묻지 않고 위임장 서명과 범위를 확인합니다. 파일럿은 @task-mandate/hono와 @task-mandate/store-pg가 사이트 데이터베이스에 철회와 감사 로그를 남깁니다. /sim의 브라우저 증명과 /civil의 라이브 모니터는 이 데모 사이트에서 동작합니다.</p>
+      <table aria-labelledby="profile-diff-title">
+        <thead>
+          <tr>
+            <th scope="col">비교 항목</th>
+            <th scope="col">npm 0.2.0 v0</th>
+            <th scope="col">이 사이트 /sim, /civil</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row">검증 방식</th><td data-label="npm 0.2.0 v0">발급자 조회 없이 위임장 서명과 로컬 횟수를 확인</td><td class="mandated" data-label="이 사이트 /sim, /civil">같은 서명 검증 위에 접수와 철회를 감사 로그에 남김</td></tr>
+          <tr><th scope="row">중간 변조 차단</th><td data-label="npm 0.2.0 v0">위임장 서명, 사람 증명, RFC 9421과 본문 해시 검증</td><td class="mandated" data-label="이 사이트 /sim, /civil">/sim이 브라우저에서 머클 포함 증명을 확인하고, 본문을 바꾸면 검증이 실패함</td></tr>
+          <tr><th scope="row">철회 반영</th><td data-label="npm 0.2.0 v0">적힌 기간이 끝나면 더 이상 받지 않음</td><td class="mandated" data-label="이 사이트 /sim, /civil">/sim에서 지금 바로 철회하면 REVOKED로 즉시 거절</td></tr>
+          <tr><th scope="row">사후 감사</th><td data-label="npm 0.2.0 v0">거절 사유 코드를 반환</td><td class="mandated" data-label="이 사이트 /sim, /civil">/civil 라이브 STH 모니터, /sim 서명 영수증과 머클 증명</td></tr>
+          <tr><th scope="row">적합한 업무</th><td data-label="npm 0.2.0 v0">짧은 기간의 오프라인 호출 제한</td><td class="mandated" data-label="이 사이트 /sim, /civil">시연용 즉시 철회와 감사 확인. 실제 민원은 접수하지 않음</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="dev" id="dev" aria-labelledby="dev-title">
     <div class="wrap">
       <div>
         <h2 class="title" id="dev-title">기존 표준으로 만든 오픈소스입니다</h2>
-        <p class="copy">웹사이트는 발급자에게 묻지 않고 위임장을 직접 검증합니다. 새 표준을 만들지 않고 아래 표준에 헤더 하나와 클레임 몇 개를 더했습니다.</p>
+        <p class="copy">웹사이트는 발급자에게 묻지 않고 위임장을 직접 검증합니다. 새 암호 알고리즘을 만들지 않고 아래 표준에 헤더 하나와 클레임 몇 개를 더했습니다.</p>
         <ul class="std">
-          <li><b>SD-JWT VC</b><span>위임장 형식. 본인 키로 서명합니다.</span></li>
-          <li><b>RFC 9421 HTTP 메시지 서명</b><span>IETF Web Bot Auth 초안의 태그를 붙여 요청마다 서명합니다.</span></li>
-          <li><b>Ed25519</b><span>본인 키와 에이전트 키.</span></li>
+          <li><b>SD-JWT VC</b><span>위임장과 사람 보증서 형식. 본인 키와 발급자 키로 서명합니다.</span></li>
+          <li><b>RFC 9421 HTTP 메시지 서명, RFC 9530 Content-Digest</b><span>IETF Web Bot Auth 태그를 붙여 요청 헤더와 본문 해시를 매번 서명합니다.</span></li>
+          <li><b>RFC 9162 머클 트리 감사 로그</b><span>Ed25519로 서명한 영수증과 O(log N) 포함 증명, 일관성 증명에 씁니다.</span></li>
+          <li><b>Ed25519, WebCrypto</b><span>본인 키, 에이전트 키, 사이트 감사 키에 검증된 공개키 서명을 씁니다.</span></li>
         </ul>
       </div>
       <div>
-        <pre><code>npm i @task-mandate/core @task-mandate/agent</code></pre>
+        <pre><code>npm i @task-mandate/core @task-mandate/agent @task-mandate/hono @task-mandate/store-pg</code></pre>
+        <ul class="pkg" aria-label="공개 패키지 목록">
+          <li><b>@task-mandate/core</b><span>위임장 발급과 오프라인 검증 (npm 0.2.0, WebCrypto)</span></li>
+          <li><b>@task-mandate/agent</b><span>요청 서명, mandatedFetch, 짧은 청크 갱신기</span></li>
+          <li><b>@task-mandate/hono</b><span>taskMandate, taskMandateOnline 미들웨어</span></li>
+          <li><b>@task-mandate/store-pg</b><span>PostgreSQL 저장소와 파일럿 감사 로그. pg는 따로 설치합니다.</span></li>
+          <li><b>@task-mandate/cli</b><span>키 생성, 위임 발급, 상태 조회 명령 (tm)</span></li>
+          <li><b>@task-mandate/store-conformance</b><span>저장소 동시성과 원자성 계약 테스트 모음</span></li>
+        </ul>
         <ul class="links">
           <li><a href="https://github.com/repairer5812/task-mandate">GitHub 저장소</a></li>
           <li><a href="https://github.com/repairer5812/task-mandate/blob/main/docs/SPEC.ko.md">명세 (한국어)</a></li>
           <li><a href="https://github.com/repairer5812/task-mandate/blob/main/docs/SPEC.md">Specification (English)</a></li>
+          <li><a href="https://github.com/repairer5812/task-mandate/blob/main/examples/agent-sandbox/README.ko.md">AI 에이전트 샌드박스 가이드</a></li>
         </ul>
         <p class="small">예약 시험 경로도 있습니다. 남은 자리는 <a href="/slots">/slots</a>에서 보고, 예약은 위임장을 붙여 <span class="mono">POST /reserve</span>로 보냅니다. 자리는 첫 예약 후 한 시간이 지나면 처음 상태로 돌아갑니다.</p>
-        <p class="small">실험용 연구 구현(0.1)입니다. 실제 서비스용이 아닙니다.</p>
+        <p class="small">실험용 연구 구현입니다. npm에 올라간 패키지 버전은 0.2.0입니다. v0는 오프라인 검증입니다. 파일럿의 철회와 감사 로그는 hono와 store-pg에 있습니다. /sim과 /civil 화면은 이 사이트에만 있습니다. 실제 서비스용이 아닙니다.</p>
       </div>
     </div>
   </section>
 </main>
 
 <footer>
-  <div class="wrap">
+  <div class="wrap foot-wrap">
     <span>고려대학교 SW AI 융합정보대학원, (주) 알파코 최경찬</span>
     <span>Apache-2.0</span>
   </div>

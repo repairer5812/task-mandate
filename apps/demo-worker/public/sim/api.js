@@ -1,4 +1,5 @@
 import { issueMandate, signRequest } from "/js/task-mandate.js";
+import { signRevocation, snapshotAuditHead } from "./audit.js";
 import { pickOtherService, resolveReason, resolveServiceTitle } from "./constants.js";
 
 const PRESENTER_STORAGE_KEY = "sim_presenter_code";
@@ -55,7 +56,7 @@ export async function requestInterpret(text) {
   }
   const res = await fetch("/sim/interpret", { method: "POST", headers, body: JSON.stringify({ text }), signal: AbortSignal.timeout(10000) });
   if (!res.ok) {
-    throw new Error("말 해석 요청이 실패했습니다 (" + res.status + ")");
+    throw new Error(`말 해석 요청이 실패했습니다 (${res.status})`);
   }
   const data = await res.json();
   return {
@@ -70,7 +71,7 @@ export async function requestInterpret(text) {
 export async function requestAttest(principalPublicKey) {
   const res = await fetch("/sim/attest", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ principalPublicKey }), signal: AbortSignal.timeout(8000) });
   if (!res.ok) {
-    throw new Error("모의 본인 확인 요청이 실패했습니다 (" + res.status + ")");
+    throw new Error(`모의 본인 확인 요청이 실패했습니다 (${res.status})`);
   }
   const data = await res.json();
   if (!data || typeof data.attestation !== "string") {
@@ -96,7 +97,19 @@ export async function createDelegationSession(interpreted) {
   return { principal, agent, attestation, issuer, mandate, service: interpreted.service, title: interpreted.title || resolveServiceTitle(interpreted.service), durationSec: effectiveDurationSec, maxActions: interpreted.maxActions, used: 0 };
 }
 
+async function issueOneShot(session) {
+  const attested = await requestAttest(session.principal.pub);
+  const now = new Date();
+  const nowSec = Math.floor(now.getTime() / 1000);
+  const claims = readJwtPayload(attested.attestation);
+  const attExp = claims && typeof claims.exp === "number" ? claims.exp : nowSec + 600;
+  const durationSec = Math.max(1, Math.min(600, attExp - nowSec));
+  const mandate = await issueMandate({ principalKey: session.principal.priv, agentPublicKey: session.agent.pub, audience: window.location.origin, task: { type: "apply", resource: session.service }, limits: { maxActions: 1 }, durationSec, now, personAttestation: attested.attestation });
+  return mandate;
+}
+
 async function sendSignedOrPlainApply(service, signOpts) {
+  await snapshotAuditHead();
   let req = new Request(new URL("/civil/apply", window.location.origin), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ service }) });
   if (signOpts) {
     req = await signRequest(req, signOpts);
@@ -116,7 +129,7 @@ async function sendSignedOrPlainApply(service, signOpts) {
     if (typeof body.code === "string") code = body.code;
     else if (typeof body.error === "string") code = body.error;
   }
-  return { status: res.status, ok: res.status === 200, code, service, title: resolveServiceTitle(service), receiptNo, reason: resolveReason(res.status, code), at: new Date().toISOString() };
+  return { status: res.status, ok: res.status === 200, code, service, title: resolveServiceTitle(service), receiptNo, reason: resolveReason(res.status, code), at: new Date().toISOString(), audit: body?.audit ?? null };
 }
 
 export async function runApplyScenario(scenarioId, session) {
@@ -130,13 +143,22 @@ export async function runApplyScenario(scenarioId, session) {
     return sendSignedOrPlainApply(otherService, { mandate: session.mandate, agentKey: session.agent.priv });
   }
   if (scenarioId === "once-more") {
-    const remaining = Math.max(0, session.maxActions - (session.used || 0));
-    for (let i = 0; i < remaining; i++) {
-      const burned = await sendSignedOrPlainApply(session.service, { mandate: session.mandate, agentKey: session.agent.priv });
-      if (!burned.ok) return burned;
-      session.used = (session.used || 0) + 1;
+    const result = await sendSignedOrPlainApply(session.service, { mandate: session.mandate, agentKey: session.agent.priv });
+    if (result.ok) session.used = (session.used || 0) + 1;
+    return result;
+  }
+  if (scenarioId === "revoke-now") {
+    let mandate = session.mandate;
+    if ((session.used || 0) < session.maxActions && !session.revoked) {
+      session.revoked = true;
+    } else {
+      if (!session.revokedTarget) session.revokedTarget = await issueOneShot(session);
+      mandate = session.revokedTarget;
     }
-    return sendSignedOrPlainApply(session.service, { mandate: session.mandate, agentKey: session.agent.priv });
+    await signRevocation(mandate, session.principal.priv, window.location.origin);
+    const result = await sendSignedOrPlainApply(session.service, { mandate, agentKey: session.agent.priv });
+    if (result.ok) session.used = (session.used || 0) + 1;
+    return result;
   }
   if (scenarioId === "other-agent") {
     const otherAgent = await generateEd25519KeyPair();
@@ -151,5 +173,5 @@ export async function runApplyScenario(scenarioId, session) {
   if (scenarioId === "no-mandate") {
     return sendSignedOrPlainApply(session.service, null);
   }
-  throw new Error("알 수 없는 시험 시나리오입니다: " + scenarioId);
+  throw new Error(`알 수 없는 시험 시나리오입니다: ${scenarioId}`);
 }

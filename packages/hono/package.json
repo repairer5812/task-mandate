@@ -1,7 +1,7 @@
 {
   "name": "@task-mandate/hono",
-  "version": "0.1.0",
-  "description": "Hono verification middleware (taskMandate) and types for task-mandate.",
+  "version": "0.2.0",
+  "description": "Hono verification middleware (taskMandate, taskMandateOnline) for task-mandate.",
   "license": "Apache-2.0",
   "type": "module",
   "repository": { "type": "git", "url": "git+https://github.com/repairer5812/task-mandate.git", "directory": "packages/hono" },

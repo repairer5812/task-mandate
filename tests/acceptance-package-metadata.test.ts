@@ -6,7 +6,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { join } from "node:path";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
-const PUBLISHED = ["core", "agent", "hono", "cli", "store-conformance"];
+const PUBLISHED = ["core", "agent", "hono", "cli", "store-conformance", "store-pg"];
 const pkg = (name: string) => JSON.parse(readFileSync(join(ROOT, "packages", name, "package.json"), "utf8"));
 
 beforeAll(() => {
@@ -18,7 +18,7 @@ describe("published package metadata", () => {
     it(`@task-mandate/${name}`, () => {
       const p = pkg(name);
       expect(p.name).toBe(`@task-mandate/${name}`);
-      expect(p.version).toBe("0.1.0");
+      expect(p.version).toBe("0.2.0");
       expect(p.license).toBe("Apache-2.0");
       expect(p.private).toBeUndefined();
       expect(p.type).toBe("module");
@@ -34,10 +34,12 @@ describe("published package metadata", () => {
     expect(pkg("node").private).toBe(true);
   });
 
-  it("hono is a peerDependency, and store-conformance peers vitest", () => {
+  it("hono is a peerDependency, store-conformance peers vitest, and store-pg peers pg", () => {
     expect(pkg("hono").peerDependencies?.hono).toBeTruthy();
     expect(pkg("hono").dependencies?.hono).toBeUndefined();
     expect(pkg("store-conformance").peerDependencies?.vitest).toBeTruthy();
+    expect(pkg("store-pg").peerDependencies?.pg).toBeTruthy();
+    expect(pkg("store-pg").dependencies?.pg).toBeUndefined();
   });
 
   it("agent and core do not depend on hono", () => {
@@ -61,7 +63,7 @@ describe("Node loads the build output directly", () => {
     expect(typeof agent.mandatedFetch).toBe("function");
     expect(typeof agent.Renewer).toBe("function");
     expect(typeof hono.taskMandate).toBe("function");
-    for (const name of ["core", "agent", "hono", "store-conformance"]) {
+    for (const name of ["core", "agent", "hono", "store-conformance", "store-pg"]) {
       expect(existsSync(join(ROOT, "packages", name, "dist", "index.d.ts")), name).toBe(true);
     }
   });

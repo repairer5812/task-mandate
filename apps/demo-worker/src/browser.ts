@@ -1,2 +1,2 @@
 export { signRequest } from "@task-mandate/agent";
-export { issueMandate } from "@task-mandate/core";
+export { canonicalJson, issueMandate, verifyAuditConsistency, verifyReceiptProof, verifySignedTreeHead } from "@task-mandate/core";

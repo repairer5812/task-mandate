@@ -5,7 +5,7 @@ const MAX_VISIBLE_SLIPS = 4;
 export function createReceiptSlipElement(entry, indexFromTop, totalCount) {
   const isPass = Boolean(entry.ok);
   const li = document.createElement("li");
-  li.className = "slip " + (isPass ? "is-pass" : "is-deny") + (indexFromTop === 0 ? " is-latest is-new" : "");
+  li.className = `slip ${isPass ? "is-pass" : "is-deny"}${indexFromTop === 0 ? " is-latest is-new" : ""}`;
   li.dataset.code = entry.code ? entry.code : "ALLOW";
 
   const noEl = document.createElement("span");
@@ -55,7 +55,7 @@ export function renderSlipList(slipListEl, slipHistory, awaitingLatestStamp = fa
   if (slipHistory.length > MAX_VISIBLE_SLIPS) {
     const foldedLi = document.createElement("li");
     foldedLi.className = "slip-folded";
-    foldedLi.textContent = "이전 접수증 " + String(slipHistory.length - MAX_VISIBLE_SLIPS) + "장";
+    foldedLi.textContent = `이전 접수증 ${String(slipHistory.length - MAX_VISIBLE_SLIPS)}장`;
     nodes.push(foldedLi);
   }
   slipListEl.replaceChildren.apply(slipListEl, nodes);
@@ -91,7 +91,7 @@ export function initSpeechControl({ micBtn, micStatusEl, spokenTextEl, textInput
         }
         const shown = (finalText || interim).trim();
         if (shown) {
-          spokenTextEl.textContent = '"' + shown + '"';
+          spokenTextEl.textContent = `"${shown}"`;
           textInput.value = shown;
         }
         if (finalText.trim()) {

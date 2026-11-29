@@ -1,6 +1,6 @@
-import { memoryStore, verifyRequest } from "@task-mandate/core";
+import { buildInclusionProof, memoryStore, merkleLeafHash, merkleRoot, signAuditEntry, signTreeHead, taskAuditGenesisHash, verifyRequest } from "@task-mandate/core";
 import { describe, expect, it } from "vitest";
-import { issueMandate, signRequest } from "../apps/demo-worker/public/js/task-mandate.js";
+import { canonicalJson, issueMandate, signRequest, verifyAuditConsistency, verifyReceiptProof, verifySignedTreeHead } from "../apps/demo-worker/public/js/task-mandate.js";
 
 const ORIGIN = "https://court.example";
 const NOW = new Date("2026-12-18T05:00:00Z");
@@ -18,5 +18,19 @@ describe("browser signing bundle", () => {
     const signed = await signRequest(new Request(`${ORIGIN}/civil/apply`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ service: "basic-pension" }) }), { mandate, agentKey: agent.priv, now: NOW });
     const decision = await verifyRequest(signed, { origin: ORIGIN }, { requireTask: { type: "apply", resource: "basic-pension" } }, memoryStore({ now: () => NOW }), NOW);
     expect(decision.decision).toBe("allow");
+  });
+
+  it("exports canonicalJson and Merkle audit verification helpers", async () => {
+    expect(canonicalJson({ b: 2, a: 1 })).toBe('{"a":1,"b":2}');
+    const site = await ed25519();
+    const genesis = await taskAuditGenesisHash(ORIGIN, "demo-civil", "t1");
+    const e1 = await signAuditEntry({ version: 1, leafIndex: 0, taskRef: "t1", taskSeq: 1, prevTaskHash: genesis, event: "reservation.confirmed", origin: ORIGIN, authorityId: "demo-civil", generation: 1, at: 1_800_000_000 }, site.priv);
+    const leaves = [e1.leafHash];
+    const sth1 = await signTreeHead({ version: 1, origin: ORIGIN, authorityId: "demo-civil", treeSize: 1, rootHash: await merkleRoot(leaves), at: 1_800_000_000 }, site.priv);
+    const proof = { entry: e1, inclusion: { leafIndex: 0, treeSize: 1, path: await buildInclusionProof(leaves, 0, 1) }, treeHead: sth1 };
+    expect(await verifySignedTreeHead(sth1, site.pub)).toBe(true);
+    expect(await verifyReceiptProof(proof, site.pub)).toBe(true);
+    expect(await verifyAuditConsistency(sth1, sth1, [], site.pub)).toBe(true);
+    expect(typeof merkleLeafHash).toBe("function");
   });
 });

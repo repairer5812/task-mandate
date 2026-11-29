@@ -13,7 +13,7 @@
     "typecheck": "tsc -b --pretty false && tsc -p apps/demo-worker/tsconfig.json --pretty false",
     "lint": "biome check .",
     "format": "biome format --write .",
-    "dup": "jscpd packages/core/src packages/agent/src packages/hono/src packages/cli/src packages/store-conformance/src --format typescript --reporters json --output /tmp/task-mandate-jscpd --silent && cat /tmp/task-mandate-jscpd/jscpd-report.json",
+    "dup": "jscpd packages/core/src packages/agent/src packages/hono/src packages/cli/src packages/store-conformance/src packages/store-pg/src --format typescript --reporters json --output /tmp/task-mandate-jscpd --silent && cat /tmp/task-mandate-jscpd/jscpd-report.json",
     "vectors": "tsx scripts/gen-vectors.ts",
     "release:check": "tsx scripts/release-check.ts",
     "build:browser": "pnpm --filter @task-mandate/demo-worker build:browser",

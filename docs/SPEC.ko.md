@@ -307,3 +307,13 @@ pnpm test:worker
 ```
 
 `pnpm test`는 시험 벡터와 메모리 저장소 시험을 포함한다. `pnpm test:worker`는 Durable Object 저장소 사례를 포함한 Worker 시험을 실행한다. `pnpm build && pnpm vectors`는 `scripts/gen-vectors.ts` 스크립트로 시험 데이터를 다시 생성하고 `vectors/`에 저장한다.
+
+## 15. 파일럿 온라인 프로필
+
+1절부터 14절은 `urn:task-mandate:v0`에 그대로 적용된다. 이 절은 v0 검증기, v0 `Store`, v0 사유 코드, Hono의 비정상 응답 환급, CLI `tm stop`, 발표용 데모에 철회나 영수증을 넣지 않는다. `tm stop`은 로컬에서 갱신을 멈추는 동작으로 남는다.
+
+M1 파일럿 프로필은 `urn:task-mandate:pilot:online:1`이다. 서명 클레임, `OnlineStoreV1` 메서드, 검사 순서, HTTP 오류는 [profiles/online-v1.md](profiles/online-v1.md)에 적는다. v0 검증기는 이 `vct`에 `MANDATE_MALFORMED`를 반환한다. v0 `Store`를 파일럿 경로에 넣으면 요청을 판단하기 전에 `CONFIG_INVALID`가 된다.
+
+파일럿 철회는 사이트가 업무 행을 `active`에서 `revoked`로 커밋한 때 효력이 생긴다. 권한이 확인된 같은 철회를 다시 보내도 세대는 오르지 않고 204를 반환한다. `admit`은 예산만 예약한다. 좌석 차감과 영수증 확정은 같은 데이터베이스의 다음 트랜잭션이다. 상태를 확인할 수 없으면 새 민감 쓰기는 `503 STATUS_UNAVAILABLE`로 거절하고, v0 경로로 다시 시도하지 않는다. 파일럿은 허용 결정을 캐시하지 않는다.
+
+파일럿 기대값은 `vectors/online-v1/expectations.json`에 손으로 적어 둔다. `pnpm vectors`가 이 파일을 만들지 않는다.

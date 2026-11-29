@@ -29,6 +29,13 @@ describe("sim routes", () => {
     expect(await response.json()).toEqual({ error: "unavailable" });
   });
 
+  it("serves /sim/scene-textures.js with noindex", async () => {
+    const res = await call("http://127.0.0.1:8787/sim/scene-textures.js");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
+    expect(await res.text()).toContain("createMandateMaterial");
+  });
+
   it("GET and HEAD /sim return the simulation page with 200", async () => {
     const page = await call("http://127.0.0.1:8787/sim");
     expect(page.status).toBe(200);

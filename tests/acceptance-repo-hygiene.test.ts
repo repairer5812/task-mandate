@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { join, relative } from "node:path";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
-const PUBLISHED = ["core", "agent", "hono", "cli", "store-conformance"];
+const PUBLISHED = ["core", "agent", "hono", "cli", "store-conformance", "store-pg"];
 const HANGUL = /[ᄀ-ᇿ㄰-㆏가-힯]/;
 
 function walk(dir: string): string[] {

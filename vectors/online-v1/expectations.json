@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "note": "Hand-written first codes for the pilot profile. Do not replace this file from a generator run.",
+  "cases": {
+    "registered-chunk": "allow",
+    "v0-token-on-online": "PROFILE_UNSUPPORTED",
+    "unknown-vct": "PROFILE_UNSUPPORTED",
+    "missing-constraint": "CONSTRAINT_UNSUPPORTED",
+    "unknown-constraint": "CONSTRAINT_UNSUPPORTED",
+    "constraint-type": "MANDATE_MALFORMED",
+    "online-token-on-v0": "MANDATE_MALFORMED",
+    "unknown-authority": "TASK_NOT_ALLOWED",
+    "private-jwk": "MANDATE_MALFORMED",
+    "presented-url-ignored": "allow",
+    "aud-mismatch": "AUD_MISMATCH",
+    "mandate-aud-mismatch": "AUD_MISMATCH",
+    "key-mismatch": "KEY_MISMATCH",
+    "digest-mismatch": "SIG_INVALID",
+    "task-outside": "TASK_NOT_ALLOWED",
+    "bad-json": "REQUEST_INVALID"
+  }
+}

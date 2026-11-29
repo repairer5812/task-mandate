@@ -41,6 +41,24 @@ async function sha256(data: string | ArrayBuffer, alg: string): Promise<Uint8Arr
   return new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
 }
 
+/** Sign claims as an SD-JWT VC. The caller picks `vct` and the claim set. */
+export async function signSdJwtVc(key: CryptoKey, principalPublic: JsonWebKey, claims: Record<string, unknown>): Promise<string> {
+  const vc = new SdJwtVcInstance({
+    signAlg: JOSE.algValue,
+    hasher: sha256,
+    saltGenerator: (length) => {
+      const bytes = new Uint8Array(length);
+      crypto.getRandomValues(bytes);
+      return uint8ArrayToBase64Url(bytes);
+    },
+    signer: async (data) => {
+      const signature = await crypto.subtle.sign(ED25519, key, new TextEncoder().encode(data));
+      return uint8ArrayToBase64Url(new Uint8Array(signature));
+    },
+  });
+  return vc.issue(claims as SdJwtVcPayload, undefined, { header: { [JOSE.jwk]: principalPublic } });
+}
+
 const MAX_ISSUE_SEC = 2_592_000;
 
 /** Issue an SD-JWT VC mandate. */
@@ -108,19 +126,5 @@ export async function issueMandate(input: IssueInput): Promise<string> {
   if (tbeg !== undefined) claims[CLAIM.tbeg] = tbeg;
   if (personAttestation !== undefined) claims[CLAIM.pa] = personAttestation;
   if (input.limits) claims[CLAIM.limits] = { [CLAIM.maxActions]: input.limits.maxActions };
-
-  const vc = new SdJwtVcInstance({
-    signAlg: JOSE.algValue,
-    hasher: sha256,
-    saltGenerator: (length) => {
-      const bytes = new Uint8Array(length);
-      crypto.getRandomValues(bytes);
-      return uint8ArrayToBase64Url(bytes);
-    },
-    signer: async (data) => {
-      const signature = await crypto.subtle.sign(ED25519, principalKey, new TextEncoder().encode(data));
-      return uint8ArrayToBase64Url(new Uint8Array(signature));
-    },
-  });
-  return vc.issue(claims as SdJwtVcPayload, undefined, { header: { [JOSE.jwk]: principalPublic } });
+  return signSdJwtVc(principalKey, principalPublic, claims);
 }

@@ -2,7 +2,7 @@
 
 Core mandate issuance, verification, person attestation helpers, chunk renewal planning, `Store` interface, and `memoryStore` for `task-mandate`. Pure WebCrypto with no I/O dependencies.
 
-Experimental research implementation (0.1). Not for production.
+Experimental research implementation (0.2). Not for production.
 
 [Test with an AI agent](https://github.com/repairer5812/task-mandate/tree/main/examples/agent-sandbox) using the public mock API.
 

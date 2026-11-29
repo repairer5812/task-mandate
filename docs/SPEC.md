@@ -306,3 +306,13 @@ pnpm test:worker
 ```
 
 `pnpm test` includes the vector and memory store tests. `pnpm test:worker` runs the Worker tests, including the Durable Object store cases. `pnpm build && pnpm vectors` regenerates the fixtures using the script in `scripts/gen-vectors.ts` and writes them to `vectors/`.
+
+## 15. Pilot online profile
+
+Sections 1 through 14 still describe `urn:task-mandate:v0`. This section does not add revocation, receipts, or a new reason code to the v0 verifier, the v0 `Store`, the v0 reason-code list, Hono's non-2xx refund, CLI `tm stop`, or the presentation demo. `tm stop` remains a local renewal stop.
+
+The M1 pilot profile is `urn:task-mandate:pilot:online:1`. Its signed claims, `OnlineStoreV1` methods, check order, and HTTP errors are specified in [profiles/online-v1.md](profiles/online-v1.md). A v0 verifier returns `MANDATE_MALFORMED` for that `vct`. Injecting a v0 `Store` into the pilot path is `CONFIG_INVALID` before any request is judged.
+
+A pilot revocation takes effect when the site commits the task row from `active` to `revoked`. The commit is single-shot: a second authorized revoke does not increase the generation. `admit` reserves budget only. The seat decrement and receipt confirmation are a later transaction in the same database. The site refuses a new sensitive write with `503 STATUS_UNAVAILABLE` when it cannot confirm state, and it does not retry that write on the v0 path. The pilot does not cache an allow decision.
+
+The hand-written pilot expectations live in `vectors/online-v1/expectations.json`. They are not produced by `pnpm vectors`.

@@ -161,7 +161,7 @@ body{min-height:100vh;min-height:100svh;display:flex;flex-direction:column;overf
 .delegate-btn{width:100%;border:0;border-radius:10px;background:var(--crimson);color:var(--paper);font-family:var(--font);font-size:21px;font-weight:800;padding:11px 14px;cursor:pointer}
 
 /* Result panel on the right, 460px wide: the latest four receipts, then older ones on one line. */
-.result-panel{position:absolute;right:24px;top:16px;bottom:16px;z-index:7;width:460px;display:flex;flex-direction:column;gap:10px;pointer-events:auto}
+.result-panel{position:absolute;right:24px;top:16px;bottom:16px;z-index:7;width:460px;display:flex;flex-direction:column;gap:10px;pointer-events:auto;overflow:auto}
 .tests-box{background:rgba(241,240,238,0.96);border:1px solid var(--rule);padding:10px 12px;display:flex;flex-direction:column;gap:7px}
 .tests-header{display:flex;justify-content:space-between;align-items:center}
 .tests-title{font-size:15px;font-weight:800;color:var(--ink)}
@@ -212,6 +212,22 @@ body{min-height:100vh;min-height:100svh;display:flex;flex-direction:column;overf
 .f2d-dialog{background:var(--paper);border:1px solid var(--rule);padding:14px 16px;display:flex;flex-direction:column;gap:8px;font-size:19px}
 .f2d-stamp-row{margin-top:6px;display:flex;align-items:center;gap:14px}
 .f2d-stamp-reason{font-size:20px;font-weight:700}
+.f2d-other-agent{align-self:flex-start;background:#4169e1;color:#ffffff;font-size:16px;font-weight:800;padding:4px 10px;border-radius:999px}
+.f2d-paper{font-size:17px;font-weight:800;padding:6px 10px}
+.f2d-paper.is-expired{color:#6b542c;background:#efe2c4;border:1px dashed #8a6a3b}
+.f2d-paper.is-revoked{color:var(--crimson);background:#f8e8ec;border:1px solid var(--crimson)}
+
+.audit-box{background:rgba(255,255,255,.96);border:1px solid var(--rule);padding:10px 12px;display:flex;flex-direction:column;gap:6px}
+.audit-title{font-size:15px;font-weight:800}
+.audit-badges{display:flex;flex-wrap:wrap;gap:4px}
+.audit-badge{font-size:12px;font-weight:700;border:1px solid var(--rule);color:var(--ink-2);padding:2px 6px}
+.audit-badge.is-ok{border-color:var(--green);color:var(--green)}
+.audit-badge.is-bad{border-color:var(--crimson);color:var(--crimson)}
+.audit-details{font-size:13px;font-weight:700}
+.audit-raw{font-family:var(--mono);font-size:11px;line-height:1.35;white-space:pre-wrap;overflow-wrap:anywhere;max-height:96px;overflow:auto;margin-top:4px}
+.audit-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.tamper-btn{border:1px solid var(--ink);background:var(--paper);color:var(--ink);font-family:var(--font);font-size:13px;font-weight:700;padding:4px 8px;cursor:pointer}
+.audit-tamper{font-size:13px;font-weight:700;color:var(--crimson)}
 
 /* Phone width 390px and narrow screens: 16:9 stage on top, bubbles at most one third of the stage height, 13 to 14px type, two lines. */
 @media (max-width:1100px){

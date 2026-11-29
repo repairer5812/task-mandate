@@ -1,11 +1,14 @@
-import { assertVerifierConfig, type Decision, type RoutePolicy, type Store, TaskMandateError, type VerifierConfig } from "@task-mandate/core";
+import { assertVerifierConfig, type Decision, type RateLimiter, type RoutePolicy, type Store, TaskMandateError, type VerifierConfig } from "@task-mandate/core";
 import { verifyRequest } from "@task-mandate/core/internal";
-import type { MiddlewareHandler } from "hono";
+import type { Context, MiddlewareHandler } from "hono";
+import { checkRateLimit } from "./rate-limit.js";
 
 /** Middleware settings. `store` is required. `now` supplies the verifier clock. */
 export interface MandateMiddlewareConfig extends VerifierConfig {
   store: Store;
   now?: () => Date;
+  rateLimiter?: RateLimiter;
+  rateLimitKey?: (c: Context) => string;
 }
 
 type AllowedMandate = Extract<Decision, { decision: "allow" }>;
@@ -15,7 +18,7 @@ export interface MandateEnv {
   Variables: { mandate: AllowedMandate };
 }
 
-/** Challenge is 401 and deny is 403. Refunds the action when the handler throws or returns a non-2xx status. */
+/** Challenge is 401, deny is 403, and a rate limit is 429. Refunds the action when the handler throws or returns a non-2xx status. */
 export function taskMandate(config: MandateMiddlewareConfig): (route?: RoutePolicy) => MiddlewareHandler<MandateEnv> {
   assertVerifierConfig(config);
   const store = (config as { store?: Store }).store;
@@ -23,7 +26,11 @@ export function taskMandate(config: MandateMiddlewareConfig): (route?: RoutePoli
   const now = config.now ?? (() => new Date());
   return (route) => {
     const handler: MiddlewareHandler<MandateEnv> = async (c, next) => {
-      const outcome = await verifyRequest(c.req.raw, config, route ?? {}, store, now());
+      const currentNow = now();
+      if (!(await checkRateLimit(config.rateLimiter, config.rateLimitKey, c, currentNow))) {
+        return c.json({ decision: "deny", code: "RATE_LIMITED", error: "rate-limited" }, 429);
+      }
+      const outcome = await verifyRequest(c.req.raw, config, route ?? {}, store, currentNow);
       if (outcome.decision !== "allow") return c.json(outcome, outcome.decision === "challenge" ? 401 : 403);
       const { actionConsumed: _actionConsumed, ...decision } = outcome;
       c.set("mandate", decision);

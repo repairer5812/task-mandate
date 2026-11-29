@@ -114,3 +114,8 @@ export interface VerifierConfig {
 export interface RoutePolicy {
   requireTask?: { type: string; resource?: string };
 }
+
+/** Per-caller limit checked before signature verification. `false` means the caller is over the limit. */
+export interface RateLimiter {
+  hit(key: string, now: Date): Promise<boolean>;
+}

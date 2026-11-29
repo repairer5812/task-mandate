@@ -5,9 +5,10 @@
 
 task-mandate는 기존 표준을 묶은 프로파일이다. 위임장은 SD-JWT VC로 만들고, 요청마다 IETF Web Bot Auth 태그를 붙인 RFC 9421 HTTP 메시지 서명을 단다. 키는 Ed25519다. 여기에 헤더 하나와 클레임 몇 개를 더했고, 그 목록은 명세에 있다.
 
-상태: 실험용 연구 코드, 버전 0.1이다. 실제 서비스용이 아니다. 코드는 자동 검토만 거쳤다.
+상태: 실험용 연구 코드, 버전 0.2이다. 실제 서비스용이 아니다. 코드는 자동 검토만 거쳤다.
 
 - 명세: [docs/SPEC.ko.md](docs/SPEC.ko.md) (영어 원문: [docs/SPEC.md](docs/SPEC.md))
+- 연동: [docs/INTEGRATION.ko.md](docs/INTEGRATION.ko.md) (영어: [docs/INTEGRATION.md](docs/INTEGRATION.md))
 - 데모: https://task-mandate-demo.repairer5812.workers.dev/sim (모의 민원 창구에 음성으로 위임한다. 실제 민원은 접수하지 않는다)
 - [AI 에이전트로 테스트하기](examples/agent-sandbox/README.ko.md). npm 패키지로 공개 모의 API에 요청을 보냅니다.
 
@@ -111,9 +112,10 @@ console.log(first.status, second.status); // 200 403 (LIMIT_EXCEEDED)
 | --- | --- |
 | `@task-mandate/core` | 위임장 발급과 검증, 사람 보증서, 갱신 계획, `Store` 인터페이스, `memoryStore`를 제공한다. 입출력 없이 WebCrypto만 쓴다. |
 | `@task-mandate/agent` | `signRequest`, `mandatedFetch`, `Renewer`를 제공한다. 브라우저, Cloudflare Workers, Node.js에서 실행된다. |
-| `@task-mandate/hono` | `taskMandate` 미들웨어를 제공한다. `hono`는 피어 의존성이다. |
+| `@task-mandate/hono` | `taskMandate`와 `taskMandateOnline` 미들웨어를 제공한다. `hono`는 피어 의존성이다. |
 | `@task-mandate/cli` | 키, 위임 발급, 조회, 갱신을 다루는 `tm` 명령을 제공한다. |
 | `@task-mandate/store-conformance` | 직접 만든 `Store` 구현을 검사하는 Vitest 테스트 모음이다. |
+| `@task-mandate/store-pg` | PostgreSQL `Store`와 파일럿 `OnlineStoreV1`을 제공한다. `pg`는 피어 의존성이다. |
 
 ## 사유 코드
 
@@ -141,7 +143,7 @@ console.log(first.status, second.status); // 200 403 (LIMIT_EXCEEDED)
 - `trustedIssuers`는 기본적으로 비어 있다. 이때는 유효한 위임장이면 어느 키로 발급했든 받아들인다. 이 검증으로는 요청을 보낸 에이전트가 위임장에 적힌 에이전트인지만 확인할 수 있다. 위임장을 확인된 사람과 연결하려면 `trustedIssuers`나 `requirePerson`을 설정한다.
 - `memoryStore()`는 한 프로세스 안에만 존재한다. 인스턴스를 여러 개 실행하려면 `@task-mandate/store-conformance`를 통과한 `Store`를 공유해야 한다.
 - 웹사이트는 본인 키와 에이전트 키의 썸프린트를 볼 수 있다. 여러 웹사이트에 걸친 요청이 서로 연결되지 않게 하려면 웹사이트마다 다른 키를 쓴다.
-- 온라인 철회 기능은 없다. 위임을 중단해도 현재 위임장은 만료될 때까지 쓸 수 있다.
+- v0에는 온라인 철회가 없다. 위임을 중단해도 현재 위임장은 만료될 때까지 쓸 수 있다. 파일럿 프로파일은 사이트 저장소에 철회를 기록한다([docs/INTEGRATION.ko.md](docs/INTEGRATION.ko.md)).
 
 취약점 제보 방법은 [SECURITY.md](SECURITY.md), 기여 방법은 [CONTRIBUTING.md](CONTRIBUTING.md)에 있다.
 

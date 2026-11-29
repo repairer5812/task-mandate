@@ -38,6 +38,19 @@ export function createTimeline({ bubbleLayer, resultPanel, scene3d, fallback2d, 
     placeBubbles({ bubbleLayer, resultPanel, scene3d, is2DMode, agentBubbleEl, clerkBubbleEl });
   }
 
+  function applyLook(scenarioId) {
+    const appearance = scenarioId === "other-agent" ? "other-agent" : "normal";
+    const mandateStyle = scenarioId === "expired" ? "expired" : scenarioId === "revoke-now" ? "revoked" : "fresh";
+    if (scene3d) {
+      scene3d.setAgentAppearance(appearance);
+      scene3d.setMandateStyle(mandateStyle);
+    }
+    if (fallback2d) {
+      fallback2d.setAgentAppearance(appearance);
+      fallback2d.setMandateStyle(mandateStyle);
+    }
+  }
+
   function showAgentBubble(text) {
     if (fallback2d) fallback2d.setDialogue(text, null);
     if (!scene3d || is2DMode()) return;
@@ -74,12 +87,16 @@ export function createTimeline({ bubbleLayer, resultPanel, scene3d, fallback2d, 
     await sleep(380);
   }
 
-  async function runWalkToCounter({ hasMandate, isRetry }) {
+  async function runWalkToCounter({ hasMandate, isRetry, counterNumber = 2, scenarioId = "normal" }) {
     setPhase("walk");
     clearOverlay();
+    applyLook(scenarioId);
+    if (scene3d) scene3d.setCounter(counterNumber);
+    if (fallback2d) fallback2d.setCounter(counterNumber);
     if (fallback2d) {
       fallback2d.setVerdict(null);
-      fallback2d.setDialogue(hasMandate ? "위임장을 들고 2번 창구로 이동합니다." : "위임장 없이 2번 창구로 이동합니다.", "창구 앞 에이전트를 맞이합니다.");
+      const desk = `${counterNumber}번 창구`;
+      fallback2d.setDialogue(hasMandate ? `위임장을 들고 ${desk}로 이동합니다.` : `위임장 없이 ${desk}로 이동합니다.`, "창구 앞 에이전트를 맞이합니다.");
     }
     if (!scene3d || is2DMode()) {
       await sleep(50);
@@ -106,7 +123,7 @@ export function createTimeline({ bubbleLayer, resultPanel, scene3d, fallback2d, 
   // The camera eases toward counter 2 for about 1.2s while the agent offers the mandate. No mandate means an empty hand.
   async function runCounterDialogue({ serviceTitle, hasMandate, requestPromise }) {
     setPhase("dialogue");
-    const agentLine = hasMandate ? serviceTitle + "하러 왔습니다.\n위임장 여기 있습니다" : serviceTitle + "하러 왔습니다.\n위임장 없이 왔습니다";
+    const agentLine = hasMandate ? `${serviceTitle}하러 왔습니다.\n위임장 여기 있습니다` : `${serviceTitle}하러 왔습니다.\n위임장 없이 왔습니다`;
     const clerkLine = "위임장과 서명을 확인하겠습니다";
 
     showAgentBubble(agentLine);
@@ -169,7 +186,7 @@ export function createTimeline({ bubbleLayer, resultPanel, scene3d, fallback2d, 
 
     if (bigStampEl) bigStampEl.remove();
     bigStampEl = document.createElement("div");
-    bigStampEl.className = "big-stamp " + (result.ok ? "is-pass" : "is-deny");
+    bigStampEl.className = `big-stamp ${result.ok ? "is-pass" : "is-deny"}`;
     bigStampEl.textContent = result.ok ? "접수" : "반려";
     bubbleLayer.append(bigStampEl);
     setPhase("big-stamp");
@@ -191,7 +208,7 @@ export function createTimeline({ bubbleLayer, resultPanel, scene3d, fallback2d, 
         const scale = Math.max(0.12, dstRect.width / srcRect.width);
         bigStampEl.classList.add("is-flying");
         bigStampEl.getBoundingClientRect();
-        bigStampEl.style.transform = "translate(calc(-50% + " + dx.toFixed(1) + "px), calc(-50% + " + dy.toFixed(1) + "px)) rotate(-6deg) scale(" + scale.toFixed(4) + ")";
+        bigStampEl.style.transform = `translate(calc(-50% + ${dx.toFixed(1)}px), calc(-50% + ${dy.toFixed(1)}px)) rotate(-6deg) scale(${scale.toFixed(4)})`;
       }
     }
 
@@ -205,7 +222,7 @@ export function createTimeline({ bubbleLayer, resultPanel, scene3d, fallback2d, 
 
   async function runEnterResultStage(result) {
     if (agentBubbleEl) agentBubbleEl.hidden = false;
-    const clerkVerdictLine = result.ok ? "접수되었습니다 (" + (result.receiptNo || "모의 접수") + ")" : "반려합니다. " + result.reason;
+    const clerkVerdictLine = result.ok ? `접수되었습니다 (${result.receiptNo || "모의 접수"})` : `반려합니다. ${result.reason}`;
     showClerkBubble(clerkVerdictLine);
     syncBubblePositions();
     setPhase("result");
@@ -215,15 +232,20 @@ export function createTimeline({ bubbleLayer, resultPanel, scene3d, fallback2d, 
     clearOverlay();
     currentCamMode = "base";
     setPhase("idle");
+    applyLook("normal");
     if (scene3d) {
+      scene3d.setCounter(2);
       scene3d.setCameraMode("base");
       scene3d.setClerkStampPress(0);
       scene3d.setClerkHeadMotion(0, 0);
       scene3d.setMandateExtend(0, hasMandate);
       scene3d.setAgentPose(scene3d.WAIT_T, 0, hasMandate, false);
     }
-    if (fallback2d) fallback2d.reset();
+    if (fallback2d) {
+      fallback2d.setCounter(2);
+      fallback2d.reset();
+    }
   }
 
-  return { clearOverlay, syncBubblePositions, runMandateAppear, runWalkToCounter, runCounterDialogue, runStampCeremony, runEnterResultStage, resetStage };
+  return { clearOverlay, syncBubblePositions, applyLook, runMandateAppear, runWalkToCounter, runCounterDialogue, runStampCeremony, runEnterResultStage, resetStage };
 }

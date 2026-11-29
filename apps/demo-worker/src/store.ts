@@ -1,7 +1,8 @@
 import { DurableObject } from "cloudflare:workers";
 import type { PersonSlotClaim } from "@task-mandate/core";
 import { digestKey } from "@task-mandate/core/internal";
-import type { CivilLogEntry, SeatResult } from "@task-mandate/demo-site";
+import type { CivilAppliedResult, CivilAuditConsistency, CivilAuditHead, CivilLogEntry, CivilRevokedResult, SeatResult } from "@task-mandate/demo-site";
+import { isCivilRevoked as isCivilRevokedSql, readCivilAuditConsistency as readCivilAuditConsistencySql, readCivilAuditHead as readCivilAuditHeadSql, recordCivilApplied as recordCivilAppliedSql, revokeCivilTask as revokeCivilTaskSql } from "./audit-sql";
 import { seatResetSec } from "./config";
 import type { Env } from "./env";
 import { hitSimWindow, takeSimBudget as writeSimBudget } from "./sim-sql";
@@ -127,6 +128,27 @@ export class MandateStore extends DurableObject<Env> {
 
   takeSimBudget(dayKey: string, max: number): Promise<boolean> {
     return Promise.resolve(this.ctx.storage.transactionSync(() => writeSimBudget(this.sql, dayKey, max)));
+  }
+
+  // Audit rows are not expiry data. Keep the read and the write one unit, and do not arm the alarm.
+  isCivilRevoked(taskRef: string): Promise<boolean> {
+    return this.exclusive(async () => isCivilRevokedSql(this.sql, taskRef));
+  }
+
+  recordCivilApplied(origin: string, input: { taskRef: string; receiptNo: string; service: string; atSec: number }): Promise<CivilAppliedResult> {
+    return this.exclusive(async () => recordCivilAppliedSql(this.sql, origin, input));
+  }
+
+  revokeCivilTask(origin: string, input: { taskRef: string; atSec: number }): Promise<CivilRevokedResult> {
+    return this.exclusive(async () => revokeCivilTaskSql(this.sql, origin, input));
+  }
+
+  readCivilAuditHead(origin: string, atSec: number): Promise<CivilAuditHead> {
+    return this.exclusive(async () => readCivilAuditHeadSql(this.sql, origin, atSec));
+  }
+
+  readCivilAuditConsistency(origin: string, from: number, to: number | undefined, atSec: number): Promise<CivilAuditConsistency | undefined> {
+    return this.exclusive(async () => readCivilAuditConsistencySql(this.sql, origin, from, to, atSec));
   }
 
   // Log reads and writes do not take the exclusive lock. Do not set an alarm.

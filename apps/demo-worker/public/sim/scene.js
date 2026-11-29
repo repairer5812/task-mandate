@@ -1,47 +1,17 @@
 // Low-poly scene. Uses three.module.min.js and the local Pretendard.
 
 import * as THREE from "three";
+import { createLabelMaterial, createMandateMaterial, loadPretendardForSigns } from "./scene-textures.js";
 
-const SIGN_GLYPHS = "민원실 (모의) 123번 창구 번호표 위임장";
 const WAIT_T = 0.72;
-
-const CAMERA_MODES = { base: { pos: [12.5, 5.2, 7.5], lookAt: [6.4, 1.8, -2.6] }, zoom: { pos: [10.4, 4.3, 4.8], lookAt: [6.8, 1.9, -2.8] }, result: { pos: [14.0, 5.2, 7.5], lookAt: [7.9, 1.8, -2.6] } };
-
+const COUNTER_X = [2.5, 7, 11.5];
+const CAMERA_HOME = { base: { pos: [12.5, 5.2, 7.5], lookAt: [6.4, 1.8, -2.6] }, zoom: { pos: [10.4, 4.3, 4.8], lookAt: [6.8, 1.9, -2.8] }, result: { pos: [14.0, 5.2, 7.5], lookAt: [7.9, 1.8, -2.6] } };
 const SIGN_PLANES_3D = [
   { name: "main", x0: 1.5, x1: 10.5, y0: 3.5, y1: 4.9, z: -6.8 },
   { name: "counter-1", x0: 1.8, x1: 3.2, y0: 3.25, y1: 3.85, z: -2.5 },
   { name: "counter-2", x0: 6.3, x1: 7.7, y0: 3.25, y1: 3.85, z: -2.5 },
   { name: "counter-3", x0: 10.8, x1: 12.2, y0: 3.25, y1: 3.85, z: -2.5 },
 ];
-
-function createLabelMaterial(text, w, h, bg, fg, size, border = "") {
-  const canvas = document.createElement("canvas");
-  canvas.width = w * 4;
-  canvas.height = h * 4;
-  const ctx = canvas.getContext("2d");
-  ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  if (border) {
-    ctx.strokeStyle = border;
-    ctx.lineWidth = 24;
-    ctx.strokeRect(12, 12, canvas.width - 24, canvas.height - 24);
-  }
-  ctx.fillStyle = fg;
-  ctx.font = "800 " + size * 4 + 'px Pretendard, "Noto Sans KR", sans-serif';
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText(text, canvas.width / 2, canvas.height / 2);
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  return new THREE.MeshBasicMaterial({ map: texture });
-}
-
-function loadPretendardForSigns() {
-  if (typeof document === "undefined" || !document.fonts || typeof document.fonts.load !== "function") {
-    return Promise.resolve();
-  }
-  return Promise.all([document.fonts.load("800 46px Pretendard"), document.fonts.load("800 46px Pretendard", SIGN_GLYPHS)]).catch(() => {});
-}
 
 export function canUseWebGL() {
   try {
@@ -50,6 +20,10 @@ export function canUseWebGL() {
   } catch {
     return false;
   }
+}
+
+function makePath(endX) {
+  return new THREE.CatmullRomCurve3([new THREE.Vector3(-11, 0.02, 2.4), new THREE.Vector3(-4, 0.02, 2.6), new THREE.Vector3(3.8, 0.02, 1.0), new THREE.Vector3(endX, 0.02, -1.6)]);
 }
 
 export function createOfficeScene(container) {
@@ -92,10 +66,9 @@ export function createOfficeScene(container) {
   add(new THREE.BoxGeometry(14, 1.2, 1.4), M("#ffffff"), 7, 0.6, -3.2);
   add(new THREE.BoxGeometry(14.2, 0.12, 1.6), M("#8b1538"), 7, 1.26, -3.2);
 
-  let clerk2StampHand = null;
-  let clerk2Head = null;
+  const clerks = [];
   for (let i = 0; i < 3; i++) {
-    const x = 2.5 + i * 4.5;
+    const x = COUNTER_X[i];
     add(new THREE.BoxGeometry(0.08, 1.6, 1.4), M("#d5d3ce"), x - 2.2, 2.1, -3.2);
     add(new THREE.PlaneGeometry(3.6, 1.5), new THREE.MeshStandardMaterial({ color: "#dff1f5", transparent: true, opacity: 0.28 }), x, 2.1, -2.55, false);
     add(new THREE.CapsuleGeometry(0.42, 0.86, 6, 16), M("#5d6b7a"), x, 1.64, -4.3);
@@ -120,23 +93,20 @@ export function createOfficeScene(container) {
 
     add(new THREE.BoxGeometry(0.9, 0.55, 0.06), M("#2b2b2b"), x - 0.6, 1.62, -3.75);
 
-    if (i === 1) {
-      clerk2Head = headGroup;
-      const handGroup = new THREE.Group();
-      handGroup.position.set(x + 0.52, 2.22, -3.32);
-      const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 0.38, 6, 12), M("#5d6b7a"));
-      arm.rotation.x = Math.PI / 3;
-      arm.position.set(0, 0.14, -0.22);
-      const fist = new THREE.Mesh(new THREE.SphereGeometry(0.11, 14, 12), M("#e9c9a8"));
-      fist.position.set(0, 0.08, 0);
-      const stampHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.14, 0.3, 16), M("#8b1538"));
-      stampHandle.position.set(0, -0.07, 0);
-      const stampBase = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.06, 16), M("#2b2b2b"));
-      stampBase.position.set(0, -0.23, 0);
-      handGroup.add(arm, fist, stampHandle, stampBase);
-      scene.add(handGroup);
-      clerk2StampHand = handGroup;
-    }
+    const stampHand = new THREE.Group();
+    stampHand.position.set(x + 0.52, 2.22, -3.32);
+    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 0.38, 6, 12), M("#5d6b7a"));
+    arm.rotation.x = Math.PI / 3;
+    arm.position.set(0, 0.14, -0.22);
+    const fist = new THREE.Mesh(new THREE.SphereGeometry(0.11, 14, 12), M("#e9c9a8"));
+    fist.position.set(0, 0.08, 0);
+    const stampHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.14, 0.3, 16), M("#8b1538"));
+    stampHandle.position.set(0, -0.07, 0);
+    const stampBase = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.06, 16), M("#2b2b2b"));
+    stampBase.position.set(0, -0.23, 0);
+    stampHand.add(arm, fist, stampHandle, stampBase);
+    scene.add(stampHand);
+    clerks.push({ x, headGroup, stampHand });
   }
 
   for (let r = 0; r < 2; r++) {
@@ -161,19 +131,21 @@ export function createOfficeScene(container) {
   add(new THREE.CylinderGeometry(0.9, 0.9, 0.08, 32), M("#a98a64"), -10.8, 0.9, 1.2);
   add(new THREE.CylinderGeometry(0.08, 0.08, 0.9), M("#a98a64"), -10.8, 0.45, 1.2);
 
-  const path = new THREE.CatmullRomCurve3([new THREE.Vector3(-11, 0.02, 2.4), new THREE.Vector3(-4, 0.02, 2.6), new THREE.Vector3(3.8, 0.02, 1.0), new THREE.Vector3(7, 0.02, -1.6)]);
+  const paths = [makePath(COUNTER_X[0]), makePath(COUNTER_X[1]), makePath(COUNTER_X[2])];
+  const dotMeshes = [];
   for (let i = 0; i <= 36; i++) {
-    const p = path.getPoint(i / 36);
-    add(new THREE.CylinderGeometry(0.12, 0.12, 0.02, 16), M("#8b1538", { emissive: "#8b1538", emissiveIntensity: 0.2 }), p.x, 0.03, p.z, false);
+    dotMeshes.push(add(new THREE.CylinderGeometry(0.12, 0.12, 0.02, 16), M("#8b1538", { emissive: "#8b1538", emissiveIntensity: 0.2 }), 0, 0.03, 0, false));
   }
 
+  const bodyMat = M("#8b1538", { roughness: 0.45, metalness: 0.1 });
+  const antMat = new THREE.MeshStandardMaterial({ color: "#ffd166", emissive: "#ffb703", emissiveIntensity: 1 });
   const agent = new THREE.Group();
-  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.5, 0.9, 8, 24), M("#8b1538", { roughness: 0.45, metalness: 0.1 }));
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.5, 0.9, 8, 24), bodyMat);
   body.position.y = 1.2;
   body.castShadow = true;
   const visor = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.22, 0.2), new THREE.MeshStandardMaterial({ color: "#ffffff", emissive: "#ffffff", emissiveIntensity: 0.6 }));
   visor.position.set(0, 1.62, 0.42);
-  const ant = new THREE.Mesh(new THREE.SphereGeometry(0.1, 16, 12), new THREE.MeshStandardMaterial({ color: "#ffd166", emissive: "#ffb703", emissiveIntensity: 1 }));
+  const ant = new THREE.Mesh(new THREE.SphereGeometry(0.1, 16, 12), antMat);
   ant.position.set(0, 2.35, 0);
   const docMesh = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.72, 0.04), M("#ffffff"));
   docMesh.position.set(-0.62, 1.22, 0.42);
@@ -184,15 +156,27 @@ export function createOfficeScene(container) {
   scene.add(agent);
 
   const camera = new THREE.PerspectiveCamera(40, width / height, 0.1, 200);
-  const currentLookAt = new THREE.Vector3(...CAMERA_MODES.base.lookAt);
+  const currentLookAt = new THREE.Vector3();
+  let activeIdx = 1;
+  let activeX = COUNTER_X[1];
+  let activePath = paths[1];
+  let activeMandateStyle = "fresh";
+  let camState = { from: "base", to: "base", t: 1 };
 
   function render() {
     renderer.render(scene, camera);
   }
 
+  function modeAt(name) {
+    const src = CAMERA_HOME[name] || CAMERA_HOME.base;
+    const dx = activeX - 7;
+    return { pos: [src.pos[0] + dx, src.pos[1], src.pos[2]], lookAt: [src.lookAt[0] + dx, src.lookAt[1], src.lookAt[2]] };
+  }
+
   function setCameraTransition(fromMode, toMode, progress) {
-    const a = CAMERA_MODES[fromMode] || CAMERA_MODES.base;
-    const b = CAMERA_MODES[toMode] || CAMERA_MODES.base;
+    camState = { from: fromMode, to: toMode, t: progress };
+    const a = modeAt(fromMode);
+    const b = modeAt(toMode);
     const t = Math.max(0, Math.min(1, progress));
     camera.position.set(a.pos[0] + (b.pos[0] - a.pos[0]) * t, a.pos[1] + (b.pos[1] - a.pos[1]) * t, a.pos[2] + (b.pos[2] - a.pos[2]) * t);
     currentLookAt.set(a.lookAt[0] + (b.lookAt[0] - a.lookAt[0]) * t, a.lookAt[1] + (b.lookAt[1] - a.lookAt[1]) * t, a.lookAt[2] + (b.lookAt[2] - a.lookAt[2]) * t);
@@ -205,20 +189,33 @@ export function createOfficeScene(container) {
     setCameraTransition(mode, mode, 1);
   }
 
+  function writeDocRotation(x, y, z) {
+    if (activeMandateStyle === "expired") docMesh.rotation.set(x + 0.18, y + 0.06, z - 0.24);
+    else docMesh.rotation.set(x, y, z);
+  }
+
+  function replaceDocMaterial(next) {
+    const prev = docMesh.material;
+    docMesh.material = next;
+    if (prev && prev !== next) {
+      if (prev.map) prev.map.dispose();
+      prev.dispose();
+    }
+  }
+
   function setAgentPose(t, bobY = 0, hasMandate = false, faceCounter = false) {
     const clamped = Math.max(0, Math.min(1, t));
-    const pt = path.getPoint(clamped);
+    const pt = activePath.getPoint(clamped);
     agent.position.set(pt.x, bobY, pt.z);
     docMesh.visible = Boolean(hasMandate);
     if (!hasMandate) {
       docMesh.scale.set(1, 1, 1);
       docMesh.position.set(-0.62, 1.22, 0.42);
-      docMesh.rotation.set(0, 1.05, 0);
+      writeDocRotation(0, 1.05, 0);
     }
-    if (faceCounter || clamped >= 0.98) {
-      agent.lookAt(7.45, bobY, -3.2);
-    } else {
-      const nextPt = path.getPoint(Math.min(1, clamped + 0.03));
+    if (faceCounter || clamped >= 0.98) agent.lookAt(activeX + 0.45, bobY, -3.2);
+    else {
+      const nextPt = activePath.getPoint(Math.min(1, clamped + 0.03));
       agent.lookAt(nextPt.x, bobY, nextPt.z);
     }
     render();
@@ -231,7 +228,7 @@ export function createOfficeScene(container) {
     const scale = Math.min(1, t * 1.25) + bounce * 0.45;
     docMesh.scale.set(scale, scale, scale);
     docMesh.position.set(-0.62, 0.72 + (1.22 - 0.72) * t + bounce, 0.42);
-    docMesh.rotation.set(0, 1.05, 0);
+    writeDocRotation(0, 1.05, 0);
     render();
   }
 
@@ -245,24 +242,67 @@ export function createOfficeScene(container) {
     docMesh.visible = true;
     docMesh.scale.set(1, 1, 1);
     docMesh.position.set(-0.62 + t * 0.06, 1.22 + t * 0.24, 0.42 + t * 0.28);
-    docMesh.rotation.set(t * 0.14, 1.05 - t * 0.72, -t * 0.06);
+    writeDocRotation(t * 0.14, 1.05 - t * 0.72, -t * 0.06);
+    render();
+  }
+
+  function resetClerk(clerk) {
+    clerk.headGroup.rotation.set(0, 0, 0);
+    clerk.headGroup.position.x = clerk.x;
+    clerk.stampHand.position.set(clerk.x + 0.52, 2.22, -3.32);
+    clerk.stampHand.rotation.x = 0;
+  }
+
+  function setCounter(counterNumber) {
+    const n = counterNumber === 1 || counterNumber === 3 ? counterNumber : 2;
+    activeIdx = n - 1;
+    activeX = COUNTER_X[activeIdx];
+    activePath = paths[activeIdx];
+    for (let i = 0; i < clerks.length; i++) resetClerk(clerks[i]);
+    for (let i = 0; i < dotMeshes.length; i++) {
+      const p = activePath.getPoint(i / (dotMeshes.length - 1));
+      dotMeshes[i].position.set(p.x, 0.03, p.z);
+    }
+    setCameraTransition(camState.from, camState.to, camState.t);
+  }
+
+  function setAgentAppearance(mode) {
+    if (mode === "other-agent") {
+      bodyMat.color.set("#4169e1");
+      antMat.color.set("#93c5fd");
+      antMat.emissive.set("#60a5fa");
+    } else {
+      bodyMat.color.set("#8b1538");
+      antMat.color.set("#ffd166");
+      antMat.emissive.set("#ffb703");
+    }
+    render();
+  }
+
+  function setMandateStyle(style) {
+    activeMandateStyle = style === "expired" || style === "revoked" ? style : "fresh";
+    replaceDocMaterial(createMandateMaterial(activeMandateStyle));
+    writeDocRotation(0, 1.05, 0);
     render();
   }
 
   function setClerkStampPress(amount) {
-    if (!clerk2StampHand) return;
+    const hand = clerks[activeIdx]?.stampHand;
+    if (!hand) return;
     const t = Math.max(0, Math.min(1, amount));
-    clerk2StampHand.position.y = 2.22 - t * 0.58;
-    clerk2StampHand.rotation.x = t * 0.22;
+    hand.position.y = 2.22 - t * 0.58;
+    hand.rotation.x = t * 0.22;
     render();
   }
 
   function setClerkHeadMotion(nod = 0, shake = 0) {
-    if (!clerk2Head) return;
-    clerk2Head.rotation.x = nod * 0.42;
-    clerk2Head.rotation.y = shake * 0.75;
-    clerk2Head.rotation.z = -shake * 0.12;
-    clerk2Head.position.x = 7 + shake * 0.14;
+    const activeClerk = clerks[activeIdx];
+    if (!activeClerk) return;
+    const head = activeClerk.headGroup;
+    head.rotation.x = nod * 0.42;
+    head.rotation.y = shake * 0.75;
+    head.rotation.z = -shake * 0.12;
+    head.position.x = activeClerk.x + shake * 0.14;
     render();
   }
 
@@ -286,10 +326,11 @@ export function createOfficeScene(container) {
     return {
       agentHead: projectToStage(agent.position.x, agent.position.y + 2.35, agent.position.z),
       agentBodyTop: projectToStage(agent.position.x, agent.position.y + 2.1, agent.position.z),
-      clerkHead: projectToStage(7, 2.75, -4.3),
-      clerkCrown: projectToStage(7, 3.05, -4.3),
-      clerkRight: projectToStage(9.1, 2.45, -3.1),
+      clerkHead: projectToStage(activeX, 2.75, -4.3),
+      clerkCrown: projectToStage(activeX, 3.05, -4.3),
+      clerkRight: projectToStage(activeX + 2.1, 2.45, -3.1),
       signRects,
+      activeCounterSign: `counter-${String(activeIdx + 1)}`,
     };
   }
 
@@ -302,19 +343,19 @@ export function createOfficeScene(container) {
     render();
   }
 
-  setCameraMode("base");
+  setCounter(2);
   setAgentPose(WAIT_T, 0, false, false);
 
-  // Create the 3D sign labels only after document.fonts.load('800 46px Pretendard') finishes.
+  // Sign labels wait until document.fonts.load("800 46px Pretendard") resolves. Do not replace an already chosen mandate style.
   const ready = loadPretendardForSigns().then(() => {
     add(new THREE.PlaneGeometry(9, 1.4), createLabelMaterial("민원실 (모의)", 900, 140, "#ffffff", "#8b1538", 80), 6, 4.2, -6.8, false);
     for (let i = 0; i < 3; i++) {
-      add(new THREE.PlaneGeometry(1.4, 0.6), createLabelMaterial(String(i + 1) + "번 창구", 280, 120, "#1a1a1a", "#ffffff", 46), 2.5 + i * 4.5, 3.55, -2.5, false);
+      add(new THREE.PlaneGeometry(1.4, 0.6), createLabelMaterial(`${i + 1}번 창구`, 280, 120, "#1a1a1a", "#ffffff", 46), COUNTER_X[i], 3.55, -2.5, false);
     }
     add(new THREE.PlaneGeometry(0.7, 0.4), createLabelMaterial("번호표", 140, 80, "#8b1538", "#ffffff", 40), -1.4, 1.5, -1.14, false);
-    docMesh.material = createLabelMaterial("위임장", 110, 140, "#ffffff", "#8b1538", 28, "#8b1538");
+    replaceDocMaterial(createMandateMaterial(activeMandateStyle));
     render();
   });
 
-  return { ready, WAIT_T, render, resize, setCameraMode, setCameraTransition, setAgentPose, setMandatePop, setMandateExtend, setClerkStampPress, setClerkHeadMotion, getOverlayAnchors };
+  return { ready, WAIT_T, render, resize, setCameraMode, setCameraTransition, setAgentPose, setMandatePop, setMandateExtend, setClerkStampPress, setClerkHeadMotion, getOverlayAnchors, setCounter, setAgentAppearance, setMandateStyle };
 }

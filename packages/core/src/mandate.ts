@@ -92,6 +92,27 @@ function sigInvalid(): OpenResult {
   return { ok: false, code: "MANDATE_SIG_INVALID" };
 }
 
+/** True when the issuer JWT header key matches `iss` and the signature verifies. */
+export async function issuerSignatureMatches(header: Record<string, unknown>, iss: string, jwt: string): Promise<boolean> {
+  const headerJwk = header[JOSE.jwk];
+  if (!isRecord(headerJwk)) return false;
+  let headerThumb: string;
+  try {
+    headerThumb = await thumbprint(headerJwk as JsonWebKey);
+  } catch {
+    return false;
+  }
+  if (iss !== `${ISSUER_PREFIX}${headerThumb}`) return false;
+  if (header[JOSE.alg] !== JOSE.algValue) return false;
+  try {
+    const key = await importPublicKey(normalizePublicJwk(headerJwk as JsonWebKey));
+    await Jwt.fromEncode(jwt).verify(verifyEd25519(key), { skipJwtClaimValidation: true, allowedIssuerAlgorithms: [JOSE.algValue] });
+  } catch {
+    return false;
+  }
+  return true;
+}
+
 /** Check the mandate signature and shape. Does not check time, audience, or the HTTP signature. */
 export async function openMandate(token: string, options?: { onePerPerson?: boolean }): Promise<OpenResult> {
   const decoded = decodeToken(token);
@@ -157,24 +178,7 @@ export async function openMandate(token: string, options?: { onePerPerson?: bool
   }
   if (options?.onePerPerson === true && tid !== undefined && tbeg === undefined) return malformed();
 
-  const headerJwk = header[JOSE.jwk];
-  if (!isRecord(headerJwk)) return sigInvalid();
-  let headerPublic: JsonWebKey;
-  let headerThumb: string;
-  try {
-    headerPublic = normalizePublicJwk(headerJwk as JsonWebKey);
-    headerThumb = await thumbprint(headerPublic);
-  } catch {
-    return sigInvalid();
-  }
-  if (iss !== `${ISSUER_PREFIX}${headerThumb}`) return sigInvalid();
-  if (header[JOSE.alg] !== JOSE.algValue) return sigInvalid();
-  try {
-    const key = await importPublicKey(headerPublic);
-    await Jwt.fromEncode(jwt).verify(verifyEd25519(key), { skipJwtClaimValidation: true, allowedIssuerAlgorithms: [JOSE.algValue] });
-  } catch {
-    return sigInvalid();
-  }
+  if (!(await issuerSignatureMatches(header, iss, jwt))) return sigInvalid();
 
   return { ok: true, mandate: { iss, sub, aud, agentPublic, agentKeyId, task, ...(limits ? { limits } : {}), iat, nbf, exp, jti, ...(tid ? { tid } : {}), ...(tend !== undefined ? { tend } : {}), ...(tbeg !== undefined ? { tbeg } : {}), ...(pa !== undefined ? { pa } : {}) } };
 }

@@ -36,9 +36,47 @@ describe("worker routes", () => {
     expect(html).toContain('name="theme-color"');
     expect(html).toContain("자리는 첫 예약 후 한 시간이 지나면 처음 상태로 돌아갑니다.");
     expect(html).toContain('href="/civil"');
+    expect(html).toContain('src="/media/intro-sim.mp4"');
+    expect(html).toContain("autoplay");
+    expect(html).toContain("playsinline");
+    expect(html).not.toMatch(/<video[^>]*\smuted[\s>]/);
+    expect(html).toContain("한 장으로 보면 이렇습니다");
 
     const slots = await call("http://127.0.0.1:8787/slots");
     expect(slots.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
+  });
+
+  it("serves the intro video as a byte range", async () => {
+    const full = await call("http://127.0.0.1:8787/media/intro-sim.mp4");
+    expect(full.status).toBe(200);
+    expect(full.headers.get("accept-ranges")).toBe("bytes");
+    expect(full.headers.get("content-type")).toContain("video/mp4");
+    expect(full.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
+    const size = Number(full.headers.get("content-length"));
+    expect(size).toBeGreaterThan(100000);
+    await full.body?.cancel();
+
+    const partial = await call("http://127.0.0.1:8787/media/intro-sim.mp4", { headers: { Range: "bytes=0-3" } });
+    expect(partial.status).toBe(206);
+    expect(partial.headers.get("content-range")).toBe(`bytes 0-3/${size}`);
+    const bytes = new Uint8Array(await partial.arrayBuffer());
+    expect(bytes.byteLength).toBe(4);
+
+    const tail = await call("http://127.0.0.1:8787/media/intro-sim.mp4", { headers: { Range: "bytes=-4" } });
+    expect(tail.status).toBe(206);
+    expect(tail.headers.get("content-range")).toBe(`bytes ${size - 4}-${size - 1}/${size}`);
+    await tail.body?.cancel();
+
+    const past = await call("http://127.0.0.1:8787/media/intro-sim.mp4", { headers: { Range: `bytes=${size}-${size + 1}` } });
+    expect(past.status).toBe(416);
+    expect(past.headers.get("content-range")).toBe(`bytes */${size}`);
+
+    const poster = await call("http://127.0.0.1:8787/media/intro-sim-poster.jpg");
+    expect(poster.status).toBe(200);
+    await poster.body?.cancel();
+    const captions = await call("http://127.0.0.1:8787/media/intro-sim.ko.vtt");
+    expect(captions.status).toBe(200);
+    expect(await captions.text()).toContain("WEBVTT");
   });
 
   it("returns 403 when the reset token is missing", async () => {

@@ -1,3 +1,5 @@
+export { defineOnlineStoreConformance, type OnlineHarness, type OnlineInspect } from "./online.js";
+
 // Conformance cases for a store, plus a fake clock and a two-handle atomicity check.
 // TTL tests sleep in real time unless `options.now.advance` is given.
 

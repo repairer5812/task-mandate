@@ -1,5 +1,6 @@
 import type { Store } from "@task-mandate/core";
-import { CIVIL_LIMIT, CIVIL_WINDOW_SEC, type CivilLimiter, type CivilLog, createApp, type SeatBook } from "@task-mandate/demo-site";
+import { CIVIL_LIMIT, CIVIL_WINDOW_SEC, type CivilAudit, type CivilLimiter, type CivilLog, createApp, type SeatBook } from "@task-mandate/demo-site";
+import { type ByteRangeResult, resolveByteRange } from "./byte-range";
 import { loopbackOriginMismatch, readConfig } from "./config";
 import type { Env } from "./env";
 import { ROBOTS_TXT } from "./html";
@@ -9,10 +10,14 @@ import { MandateStore } from "./store";
 
 export { MandateStore };
 
-const ASSET_PATHS = new Set(["/favicon.ico", "/favicon.svg", "/apple-touch-icon.png", "/js/task-mandate.js", "/vendor/three.module.min.js", "/vendor/three.LICENSE", "/vendor/pretendard.LICENSE"]);
+const ASSET_PATHS = new Set(["/favicon.ico", "/favicon.svg", "/apple-touch-icon.png", "/js/task-mandate.js", "/js/civil-audit.js", "/vendor/three.module.min.js", "/vendor/three.LICENSE", "/vendor/pretendard.LICENSE"]);
 
 function isStaticAsset(pathname: string): boolean {
-  return ASSET_PATHS.has(pathname) || pathname.startsWith("/sim/") || pathname.startsWith("/vendor/pretendard/");
+  return ASSET_PATHS.has(pathname) || pathname.startsWith("/sim/") || pathname.startsWith("/media/") || pathname.startsWith("/vendor/pretendard/");
+}
+
+function isVideoAsset(pathname: string): boolean {
+  return pathname.startsWith("/media/") && pathname.endsWith(".mp4");
 }
 
 function siteStub(env: Env): DurableObjectStub<MandateStore> {
@@ -39,6 +44,16 @@ function civilLimiterFrom(stub: DurableObjectStub<MandateStore>): CivilLimiter {
   return { hit: (key, now) => stub.hitCivil(key, now.getTime(), CIVIL_LIMIT, CIVIL_WINDOW_SEC) };
 }
 
+function civilAuditFrom(stub: DurableObjectStub<MandateStore>, origin: string): CivilAudit {
+  return {
+    isRevoked: (taskRef) => stub.isCivilRevoked(taskRef),
+    recordApplied: (input) => stub.recordCivilApplied(origin, input),
+    revokeTask: (input) => stub.revokeCivilTask(origin, input),
+    readHead: (atSec) => stub.readCivilAuditHead(origin, atSec),
+    readConsistency: (from, to, atSec) => stub.readCivilAuditConsistency(origin, from, to, atSec),
+  };
+}
+
 async function assetPage(request: Request, env: Env, pathname: string): Promise<Response> {
   const asset = new URL(request.url);
   asset.pathname = pathname;
@@ -49,6 +64,41 @@ async function assetPage(request: Request, env: Env, pathname: string): Promise<
   const headers = new Headers(page.headers);
   headers.delete("content-length");
   return new Response(null, { status: page.status, statusText: page.statusText, headers });
+}
+
+function withVideoHeaders(headers: Headers, size: number): Headers {
+  const next = new Headers(headers);
+  next.set("Accept-Ranges", "bytes");
+  next.set("Content-Type", "video/mp4");
+  next.set("Content-Length", String(size));
+  next.set("X-Content-Type-Options", "nosniff");
+  return next;
+}
+
+// Static assets answer Range with the whole file. Safari will not play a video unless the server returns 206.
+async function videoAsset(request: Request, env: Env): Promise<Response> {
+  const assetUrl = new URL(request.url);
+  assetUrl.search = "";
+  const asset = await env.ASSETS.fetch(new Request(assetUrl, { method: "GET" }));
+  if (!asset.ok || !asset.body) return asset;
+  // The asset binding may omit Content-Length. The body length is the size Safari needs in Content-Range.
+  const bytes = new Uint8Array(await asset.arrayBuffer());
+  const size = bytes.byteLength;
+  const headers = withVideoHeaders(asset.headers, size);
+  const decision: ByteRangeResult = resolveByteRange(request.headers.get("Range"), size);
+  if (decision.kind === "unsatisfiable") {
+    headers.set("Content-Range", `bytes */${size}`);
+    return new Response(null, { status: 416, headers });
+  }
+  if (decision.kind !== "partial") {
+    if (request.method === "HEAD") return new Response(null, { status: 200, headers });
+    return new Response(bytes, { status: 200, headers });
+  }
+  const slice = bytes.slice(decision.start, decision.end + 1);
+  headers.set("Content-Range", `bytes ${decision.start}-${decision.end}/${size}`);
+  headers.set("Content-Length", String(slice.byteLength));
+  if (request.method === "HEAD") return new Response(null, { status: 206, headers });
+  return new Response(slice, { status: 206, headers });
 }
 
 function stamp(response: Response): Response {
@@ -66,6 +116,7 @@ function buildApp(env: Env) {
     store: storeFrom(stub),
     seatBook: seatsFrom(stub),
     civilLog: civilLogFrom(civil),
+    civilAudit: civilAuditFrom(civil, config.origin),
     civilLimiter: civilLimiterFrom(civil),
     reserveLimiter: { hit: (key, now) => civil.hitCivil(key, now.getTime(), CIVIL_LIMIT, CIVIL_WINDOW_SEC) },
     sim: simOptions(env, civil),
@@ -107,6 +158,9 @@ export default {
       }
       if ((request.method === "GET" || request.method === "HEAD") && url.pathname === "/sim") {
         return stamp(await assetPage(request, env, "/sim.html"));
+      }
+      if ((request.method === "GET" || request.method === "HEAD") && isVideoAsset(url.pathname)) {
+        return stamp(await videoAsset(request, env));
       }
       if (request.method === "GET" && isStaticAsset(url.pathname)) return stamp(await env.ASSETS.fetch(request));
       return stamp(await buildApp(env).fetch(request));
