@@ -2,7 +2,7 @@
 
 English | [한국어](README.ko.md)
 
-The public mock API accepts signed HTTP requests from an AI agent or a Node.js program. This example uses `@task-mandate/core` and `@task-mandate/agent` 0.2.0. It needs Node.js 22 or later and network access to GitHub, npm, and the demo server. You can run it without an account or API key.
+The public mock API accepts signed HTTP requests from an AI agent or a Node.js program. This example uses `@task-mandate/core` and `@task-mandate/agent` 0.3.0. It needs Node.js 22 or later and network access to GitHub, npm, and the demo server. You can run it without an account or API key.
 
 ```sh
 git clone https://github.com/repairer5812/task-mandate.git
