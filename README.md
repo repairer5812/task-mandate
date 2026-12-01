@@ -5,7 +5,7 @@ A person gives one AI agent permission to do one task on one website, for a limi
 
 task-mandate is built from existing standards: SD-JWT VC for the mandate, RFC 9421 HTTP Message Signatures with the IETF Web Bot Auth tag for each request, and Ed25519 keys. It is a profile of these standards: it adds one header and a few claims, listed in the spec.
 
-Status: experimental research code, version 0.2. Not for production use. The code has had automated review only.
+Status: experimental research code, version 0.3. Not for production use. The code has had automated review only.
 
 - Specification: [docs/SPEC.md](docs/SPEC.md) ([Korean](docs/SPEC.ko.md))
 - Integration: [docs/INTEGRATION.md](docs/INTEGRATION.md) ([Korean](docs/INTEGRATION.ko.md))

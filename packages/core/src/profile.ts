@@ -3,6 +3,12 @@
 /** Credential type and the HTTP header that carries a mandate. */
 export const PROFILE = { vct: "urn:task-mandate:v0", header: "agent-mandate" } as const;
 
+/**
+ * Stricter profile. v0 verifiers from 0.2.0 do not accept this `vct`.
+ * The header name stays `PROFILE.header`.
+ */
+export const PROFILE_V1 = { vct: "urn:task-mandate:v1" } as const;
+
 /** Claim names inside a mandate. */
 export const CLAIM = { vct: "vct", iss: "iss", sub: "sub", aud: "aud", cnf: "cnf", jwk: "jwk", task: "task", type: "type", resource: "resource", params: "params", limits: "limits", maxActions: "maxActions", iat: "iat", nbf: "nbf", exp: "exp", jti: "jti", tid: "tid", tend: "tend", pa: "pa", tbeg: "tbeg" } as const;
 

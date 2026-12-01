@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>과업 위임장</title>
-<meta name="description" content="npm 0.2.0의 v0는 오프라인 위임장 검증입니다. 파일럿 철회와 감사 로그는 hono와 store-pg에 있습니다. 이 사이트의 /sim과 /civil은 그 화면을 시험합니다.">
+<meta name="description" content="npm 0.3.0의 v0과 v1(urn:task-mandate:v1)은 오프라인 위임장 검증입니다. v1은 한도와 파라미터 검사를 강제합니다. 파일럿 철회와 감사 로그는 hono와 store-pg에 있습니다. 이 사이트의 /sim과 /civil은 그 화면을 시험합니다.">
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#8b1538">
 <link rel="icon" href="/favicon.ico" sizes="48x48">
@@ -12,150 +12,7 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="mask-icon" href="/favicon.svg" color="#8b1538">
 <link rel="stylesheet" href="/vendor/pretendard/pretendard-dynamic-subset.css">
-<style>
-:root{
-  --crimson:#8b1538;--crimson-deep:#6e0f2b;--green:#1d6b3a;
-  --ink:#1a1a1a;--ink-2:#454240;--ground:#f1f0ee;--paper:#fff;--rule:#d9d6d2;
-  --font:"Pretendard","Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;
-  --mono:"DejaVu Sans Mono","Noto Sans Mono","Menlo","Consolas",monospace;
-  --gutter:clamp(16px, 4vw, 72px);
-}
-*{box-sizing:border-box;margin:0;padding:0}
-html{word-break:keep-all;background:var(--ground);color:var(--ink);font-family:var(--font);-webkit-text-size-adjust:100%;scrollbar-color:var(--rule) var(--ground);overflow-x:clip}
-body{line-height:1.6;font-size:clamp(17px, 1.15vw, 20px)}
-::selection{background:var(--crimson);color:#fff}
-:focus-visible{outline:3px solid var(--crimson);outline-offset:3px}
-a{color:var(--crimson-deep);text-underline-offset:.2em;text-decoration-thickness:1px}
-a:hover{text-decoration-thickness:2px}
-.wrap{max-width:1240px;margin:0 auto;padding:0 var(--gutter)}
-
-footer{border-top:1px solid var(--rule);padding:32px 0 48px;font-size:15px;color:var(--ink-2)}
-.foot-wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}
-
-.bar{background:var(--crimson);color:#fff}
-.bar .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:12px 16px;min-height:64px;padding-top:10px;padding-bottom:10px}
-.brand{font-size:clamp(20px, 1.6vw, 26px);font-weight:800;letter-spacing:-.02em;white-space:nowrap}
-.mock{font-size:14px;font-weight:700;border:2px solid #fff;border-radius:6px;padding:1px 8px;white-space:nowrap}
-.bar nav{margin-left:auto;display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;font-size:16px}
-.bar a{color:#fff;font-weight:600;white-space:nowrap}
-
-.hero{padding:clamp(32px, 5vw, 72px) 0 clamp(40px, 5vw, 80px)}
-.hero .wrap{display:block}
-.intro{width:100%;margin:28px 0 0}
-.intro-frame{position:relative}
-.intro video{display:block;width:100%;height:auto;background:#1a1a1a}
-.intro-play{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);min-width:168px;min-height:64px;padding:0 22px;border:0;border-radius:8px;background:var(--crimson);color:#fff;font:inherit;font-size:22px;font-weight:800;cursor:pointer}
-.intro-play:hover{background:var(--crimson-deep)}
-.intro figcaption{margin:12px 0 0;color:var(--ink-2);font-size:16px}
-.intro figcaption p+p{margin-top:8px}
-.plain{list-style:none;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin-top:28px}
-.plain li{background:var(--paper);border:1px solid var(--rule);padding:14px 14px 18px}
-.plain .n{font-family:var(--mono);font-size:13px;font-weight:700;color:var(--crimson-deep)}
-.plain h3{margin-top:8px;font-size:18px;font-weight:800;letter-spacing:-.02em;line-height:1.35}
-.plain p{margin-top:8px;color:var(--ink-2);font-size:15px;line-height:1.55}
-.plain svg{display:block;width:100%;height:72px}
-.tree{margin-top:28px;background:var(--paper);border:1px solid var(--rule);padding:clamp(16px,2vw,28px)}
-.tree-scroll{margin-top:16px}
-.tree-scroll svg{display:block;width:min(100%,880px);height:auto}
-.tree-hint{display:none;margin-top:8px;font-size:14px;color:var(--ink-2)}
-.tree text{font-family:var(--font);font-size:14px;fill:var(--ink)}
-h1{font-size:clamp(34px, 4.2vw, 64px);font-weight:800;letter-spacing:-.035em;line-height:1.15;text-wrap:balance}
-h1 em{font-style:normal;color:var(--crimson);white-space:nowrap}
-.lede{margin-top:24px;font-size:clamp(18px, 1.4vw, 23px);color:var(--ink-2);max-width:36em}
-.actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:32px}
-.btn{display:inline-flex;align-items:center;min-height:56px;padding:0 26px;font-size:19px;font-weight:700;text-decoration:none;border:2px solid var(--crimson);transition:background-color .15s,color .15s}
-.btn.primary{background:var(--crimson);color:#fff}
-.btn.primary:hover{background:var(--crimson-deep);border-color:var(--crimson-deep)}
-.btn.ghost{background:var(--paper);color:var(--crimson-deep)}
-.btn.ghost:hover{background:#f7e9ed}
-.note{margin-top:16px;font-size:16px;color:var(--ink-2)}
-.jump{display:flex;flex-wrap:wrap;gap:10px 20px;margin-top:14px;font-size:16px;font-weight:600}
-
-.mandate{background:var(--paper);border:1px solid var(--rule);padding:clamp(22px, 2.4vw, 40px);position:relative;max-width:720px;margin-top:36px}
-.mandate h2{font-size:clamp(22px, 1.8vw, 28px);font-weight:800;letter-spacing:.3em;text-align:center;padding-bottom:18px;border-bottom:3px double var(--ink)}
-.mandate dl{display:grid;grid-template-columns:auto minmax(0,1fr);margin-top:6px}
-.mandate dt,.mandate dd{padding:14px 0;border-bottom:1px solid var(--rule)}
-.mandate dt{font-size:16px;font-weight:600;color:var(--ink-2);padding-right:24px;white-space:nowrap}
-.mandate dd{font-size:clamp(18px, 1.35vw, 22px);font-weight:700;overflow-wrap:anywhere}
-.mono{font-family:var(--mono);font-variant-numeric:tabular-nums;font-weight:700}
-.signed{display:flex;align-items:center;justify-content:flex-end;gap:18px;margin-top:22px;font-size:16px;color:var(--ink-2)}
-.stamp{display:inline-block;font-weight:900;letter-spacing:.12em;padding:.22em .55em .22em .67em;border:4px solid currentColor;border-radius:50% / 42%;transform:rotate(-6deg);white-space:nowrap;font-size:clamp(20px, 1.6vw, 28px)}
-.signed .stamp{color:var(--crimson)}
-
-section{padding:clamp(56px, 7vw, 112px) 0;border-top:1px solid var(--rule)}
-h2.title{font-size:clamp(26px, 2.6vw, 40px);font-weight:800;letter-spacing:-.025em;line-height:1.25;text-wrap:balance}
-h3.sub{margin-top:52px;font-size:clamp(21px, 1.8vw, 28px);font-weight:800;letter-spacing:-.02em}
-.copy{margin-top:16px;color:var(--ink-2);max-width:42em}
-
-.check .wrap{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:clamp(32px, 5vw, 80px);align-items:start}
-.check .copy a{font-weight:700}
-.slips{list-style:none;display:flex;flex-direction:column;gap:10px}
-.slip{background:var(--paper);border:1px solid var(--rule);display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:clamp(14px, 1.6vw, 28px);padding:12px clamp(16px, 1.5vw, 24px);min-height:84px}
-.slip .no{font-family:var(--mono);font-variant-numeric:tabular-nums;font-weight:700;font-size:18px;padding-right:clamp(14px, 1.6vw, 28px);border-right:2px dashed var(--rule)}
-.slip b{display:block;font-size:clamp(18px, 1.35vw, 22px)}
-.slip span{display:block;font-weight:600;font-size:clamp(16px, 1.2vw, 20px)}
-.slip .stamp{font-size:clamp(17px, 1.3vw, 22px);border-width:3px}
-.pass span,.pass .stamp{color:var(--green)}
-.pass .stamp{border-style:double;border-width:5px}
-.deny span,.deny .stamp{color:var(--crimson)}
-
-table{width:100%;border-collapse:collapse;margin-top:32px;background:var(--paper);border:1px solid var(--rule)}
-caption{text-align:left}
-th,td{text-align:left;vertical-align:top;padding:18px clamp(14px, 1.6vw, 28px);border-bottom:1px solid var(--rule)}
-thead th{font-size:16px;color:var(--ink-2);font-weight:700;background:var(--ground)}
-tbody th{font-weight:700;white-space:nowrap}
-td.mandated{font-weight:700;color:var(--crimson-deep)}
-
-.steps{list-style:none;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:32px}
-.step{background:var(--paper);border:1px solid var(--rule);border-top:4px solid var(--crimson);padding:clamp(18px, 2vw, 28px)}
-.step .num{display:inline-block;font-family:var(--mono);font-size:14px;font-weight:700;color:var(--crimson-deep);letter-spacing:.08em}
-.step h3{margin-top:6px;font-size:clamp(19px, 1.4vw, 24px);font-weight:800;letter-spacing:-.015em}
-.step p{margin-top:10px;color:var(--ink-2);font-size:clamp(16px, 1.1vw, 18px)}
-.step code{font-family:var(--mono);font-size:.9em;color:var(--ink)}
-
-.dev .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(32px, 5vw, 80px)}
-pre{margin-top:24px;background:var(--ink);color:#f1f0ee;font-family:var(--mono);font-size:15px;padding:18px 20px;white-space:pre-wrap;overflow-wrap:anywhere}
-.pkg{list-style:none;margin-top:20px;border-top:1px solid var(--rule)}
-.pkg li{padding:10px 0;border-bottom:1px solid var(--rule);font-size:16px}
-.pkg b{font-family:var(--mono);font-size:15px;margin-right:8px}
-.pkg span{color:var(--ink-2)}
-.links{list-style:none;margin-top:22px;display:flex;flex-direction:column;gap:10px;font-size:18px;font-weight:700}
-.std{list-style:none;margin-top:20px}
-.std li{padding:12px 0;border-bottom:1px solid var(--rule)}
-.std li:first-child{border-top:1px solid var(--rule)}
-.std b{display:block}
-.std span{color:var(--ink-2);font-size:16px}
-.small{margin-top:24px;font-size:16px;color:var(--ink-2)}
-
-@media (prefers-reduced-motion:no-preference){
-  .signed .stamp{animation:press .5s .35s cubic-bezier(.16,1,.3,1) both}
-}
-@keyframes press{from{transform:rotate(-6deg) scale(1.7);opacity:0}to{transform:rotate(-6deg) scale(1);opacity:1}}
-
-@media (max-width:900px){
-  .hero .wrap,.check .wrap,.dev .wrap,.steps,.plain{grid-template-columns:minmax(0,1fr)}
-  .tree-hint{display:block}
-  .tree-scroll{overflow-x:auto}
-  .tree-scroll svg{width:880px;max-width:none;height:280px}
-}
-@media (max-width:560px){
-  .bar .mock{display:none}
-  .bar nav{margin-left:0;width:100%}
-  .btn{width:100%;justify-content:center}
-  .mandate dl{grid-template-columns:minmax(0,1fr)}
-  .mandate dt{padding:12px 0 0;border-bottom:0}
-  .mandate dd{padding:2px 0 12px}
-  .slip{grid-template-columns:minmax(0,1fr) auto;row-gap:4px}
-  .slip .no{grid-column:1 / -1;border-right:0;padding-right:0;font-size:15px}
-  thead{display:none}
-  table,tbody,tr,th,td{display:block}
-  tr{border-bottom:1px solid var(--rule)}
-  tbody th{padding:16px 16px 4px;border-bottom:0;white-space:normal}
-  td{padding:4px 16px;border-bottom:0}
-  td:last-child{padding-bottom:16px}
-  td::before{content:attr(data-label);display:block;font-size:14px;font-weight:600;color:var(--ink-2)}
-}
-</style>
+<link rel="stylesheet" href="/home.css">
 </head>
 <body>
 <header class="bar">
@@ -176,7 +33,7 @@ pre{margin-top:24px;background:var(--ink);color:#f1f0ee;font-family:var(--mono);
     <div class="wrap">
       <div>
         <h1>AI 에이전트에게 <em>비밀번호 대신</em> 위임장을 건넵니다</h1>
-        <p class="lede">위임장에는 맡긴 일 하나, 기간, 횟수가 적혀 있습니다. 웹사이트는 매 요청의 서명과 범위를 직접 확인합니다. npm 0.2.0의 v0는 오프라인 위임장 검증입니다. 파일럿 철회와 감사 로그는 hono와 store-pg에 있습니다. 이 사이트의 /sim에서는 즉시 철회(REVOKED), 브라우저 머클 증명과 위변조 탐지를, /civil에서는 라이브 STH 모니터를 시험할 수 있습니다.</p>
+        <p class="lede">위임장에는 맡긴 일 하나, 기간, 횟수가 적혀 있습니다. 웹사이트는 매 요청의 서명과 범위를 직접 확인합니다. npm 0.3.0의 v0과 엄격 프로파일 v1(urn:task-mandate:v1)은 오프라인 위임장 검증입니다. 파일럿 철회와 감사 로그는 hono와 store-pg에 있습니다. 이 사이트의 /sim에서는 즉시 철회(REVOKED), 브라우저 머클 증명과 위변조 탐지를, /civil에서는 라이브 STH 모니터를 시험할 수 있습니다.</p>
         <figure class="intro">
           <div class="intro-frame">
             <video id="intro-sim" controls autoplay loop playsinline preload="auto" poster="/media/intro-sim-poster.jpg" width="1920" height="1080">
@@ -190,32 +47,7 @@ pre{margin-top:24px;background:var(--ink);color:#f1f0ee;font-family:var(--mono);
             <p>영상 안의 글과 같은 내용입니다. 소리에는 직접 만든 빠른 음악만 있고 말은 없습니다.</p>
           </figcaption>
         </figure>
-        <script>
-          (function () {
-            var video = document.getElementById("intro-sim");
-            var button = document.getElementById("intro-play");
-            var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-            function showButton() { button.hidden = false; }
-            function start() {
-              video.muted = false;
-              var pending = video.play();
-              if (pending && pending.catch) pending.catch(function (error) { console.warn("intro video", error); showButton(); });
-            }
-            if (reduce) {
-              video.removeAttribute("autoplay");
-              video.pause();
-              showButton();
-            }
-            button.addEventListener("click", start);
-            video.addEventListener("play", function () { button.hidden = true; });
-            window.setTimeout(function () {
-              if (reduce) return;
-              if (!video.paused && video.currentTime > 0) return;
-              console.warn("intro video did not start", video.error && video.error.code, video.paused, video.readyState);
-              showButton();
-            }, 3000);
-          })();
-        </script>
+        <script type="module" src="/js/home-intro.js"></script>
         <div class="actions">
           <a class="btn primary" href="/sim">음성으로 맡겨 보기</a>
           <a class="btn ghost" href="/civil">창구 기록 보기</a>
@@ -382,7 +214,7 @@ pre{margin-top:24px;background:var(--ink);color:#f1f0ee;font-family:var(--mono);
         <li class="step">
           <span class="num">STEP 03</span>
           <h3>즉시 철회와 동시성 제어</h3>
-          <p>npm 0.2.0의 v0는 위임장에 적힌 횟수와 범위를 오프라인으로 확인합니다. 파일럿은 사이트가 예약을 확정할 때 철회를 반영합니다. 이 사이트의 /sim에서는 소유자가 위임장을 지금 바로 철회하면 다음 신청이 REVOKED로 거절됩니다.</p>
+          <p>npm 0.3.0의 v0과 v1은 위임장에 적힌 횟수와 범위를 오프라인으로 확인하며, v1은 한도 귀속(<code>LIMITS_UNBOUND</code>)과 파라미터 검사(<code>PARAMS_UNCHECKED</code>)를 강제합니다. 파일럿은 사이트가 예약을 확정할 때 철회를 반영합니다. 이 사이트의 /sim에서는 소유자가 위임장을 지금 바로 철회하면 다음 신청이 REVOKED로 거절됩니다.</p>
         </li>
         <li class="step">
           <span class="num">STEP 04</span>
@@ -391,22 +223,22 @@ pre{margin-top:24px;background:var(--ink);color:#f1f0ee;font-family:var(--mono);
         </li>
       </ol>
 
-      <h3 class="sub" id="profile-diff-title">npm 0.2.0 v0 검증과 이 사이트의 시연</h3>
-      <p class="copy">npm 0.2.0의 v0는 발급자에게 묻지 않고 위임장 서명과 범위를 확인합니다. 파일럿은 @task-mandate/hono와 @task-mandate/store-pg가 사이트 데이터베이스에 철회와 감사 로그를 남깁니다. /sim의 브라우저 증명과 /civil의 라이브 모니터는 이 데모 사이트에서 동작합니다.</p>
+      <h3 class="sub" id="profile-diff-title">npm 0.3.0 검증(v0, v1)과 이 사이트의 시연</h3>
+      <p class="copy">npm 0.3.0의 v0과 엄격 프로파일 v1(<code>urn:task-mandate:v1</code>)은 발급자에게 묻지 않고 위임장 서명과 범위를 확인합니다. v1은 <code>limits</code>가 있으면 과업 식별자와 종료 시각(<code>tid</code>, <code>tend</code>)을 요구하고 <code>task.params</code> 검사를 빠뜨리면 거절합니다. 파일럿은 @task-mandate/hono와 @task-mandate/store-pg가 사이트 데이터베이스에 철회와 감사 로그를 남깁니다.</p>
       <table aria-labelledby="profile-diff-title">
         <thead>
           <tr>
             <th scope="col">비교 항목</th>
-            <th scope="col">npm 0.2.0 v0</th>
+            <th scope="col">npm 0.3.0 (v0, v1)</th>
             <th scope="col">이 사이트 /sim, /civil</th>
           </tr>
         </thead>
         <tbody>
-          <tr><th scope="row">검증 방식</th><td data-label="npm 0.2.0 v0">발급자 조회 없이 위임장 서명과 로컬 횟수를 확인</td><td class="mandated" data-label="이 사이트 /sim, /civil">같은 서명 검증 위에 접수와 철회를 감사 로그에 남김</td></tr>
-          <tr><th scope="row">중간 변조 차단</th><td data-label="npm 0.2.0 v0">위임장 서명, 사람 증명, RFC 9421과 본문 해시 검증</td><td class="mandated" data-label="이 사이트 /sim, /civil">/sim이 브라우저에서 머클 포함 증명을 확인하고, 본문을 바꾸면 검증이 실패함</td></tr>
-          <tr><th scope="row">철회 반영</th><td data-label="npm 0.2.0 v0">적힌 기간이 끝나면 더 이상 받지 않음</td><td class="mandated" data-label="이 사이트 /sim, /civil">/sim에서 지금 바로 철회하면 REVOKED로 즉시 거절</td></tr>
-          <tr><th scope="row">사후 감사</th><td data-label="npm 0.2.0 v0">거절 사유 코드를 반환</td><td class="mandated" data-label="이 사이트 /sim, /civil">/civil 라이브 STH 모니터, /sim 서명 영수증과 머클 증명</td></tr>
-          <tr><th scope="row">적합한 업무</th><td data-label="npm 0.2.0 v0">짧은 기간의 오프라인 호출 제한</td><td class="mandated" data-label="이 사이트 /sim, /civil">시연용 즉시 철회와 감사 확인. 실제 민원은 접수하지 않음</td></tr>
+          <tr><th scope="row">검증 방식</th><td data-label="npm 0.3.0 (v0, v1)">발급자 조회 없이 위임장 서명과 로컬 횟수를 확인. v1은 한도 귀속과 params 검사를 강제</td><td class="mandated" data-label="이 사이트 /sim, /civil">같은 서명 검증 위에 접수와 철회를 감사 로그에 남김</td></tr>
+          <tr><th scope="row">중간 변조 차단</th><td data-label="npm 0.3.0 (v0, v1)">위임장 서명, 사람 증명, RFC 9421과 본문 해시 검증. v1은 task.params와 프로파일 일치 확인</td><td class="mandated" data-label="이 사이트 /sim, /civil">/sim이 브라우저에서 머클 포함 증명을 확인하고, 본문을 바꾸면 검증이 실패함</td></tr>
+          <tr><th scope="row">철회 반영</th><td data-label="npm 0.3.0 (v0, v1)">적힌 기간이 끝나면 더 이상 받지 않음</td><td class="mandated" data-label="이 사이트 /sim, /civil">/sim에서 지금 바로 철회하면 REVOKED로 즉시 거절</td></tr>
+          <tr><th scope="row">사후 감사</th><td data-label="npm 0.3.0 (v0, v1)">거절 사유 코드를 반환 (v1은 LIMITS_UNBOUND, PARAMS_UNCHECKED, PROFILE_MISMATCH 포함)</td><td class="mandated" data-label="이 사이트 /sim, /civil">/civil 라이브 STH 모니터, /sim 서명 영수증과 머클 증명</td></tr>
+          <tr><th scope="row">적합한 업무</th><td data-label="npm 0.3.0 (v0, v1)">짧은 기간의 오프라인 호출 제한 (엄격 검증이 필요하면 v1 선택)</td><td class="mandated" data-label="이 사이트 /sim, /civil">시연용 즉시 철회와 감사 확인. 실제 민원은 접수하지 않음</td></tr>
         </tbody>
       </table>
     </div>
@@ -427,7 +259,7 @@ pre{margin-top:24px;background:var(--ink);color:#f1f0ee;font-family:var(--mono);
       <div>
         <pre><code>npm i @task-mandate/core @task-mandate/agent @task-mandate/hono @task-mandate/store-pg</code></pre>
         <ul class="pkg" aria-label="공개 패키지 목록">
-          <li><b>@task-mandate/core</b><span>위임장 발급과 오프라인 검증 (npm 0.2.0, WebCrypto)</span></li>
+          <li><b>@task-mandate/core</b><span>위임장 발급과 오프라인 검증 (npm 0.3.0, v0/v1, WebCrypto)</span></li>
           <li><b>@task-mandate/agent</b><span>요청 서명, mandatedFetch, 짧은 청크 갱신기</span></li>
           <li><b>@task-mandate/hono</b><span>taskMandate, taskMandateOnline 미들웨어</span></li>
           <li><b>@task-mandate/store-pg</b><span>PostgreSQL 저장소와 파일럿 감사 로그. pg는 따로 설치합니다.</span></li>
@@ -441,7 +273,7 @@ pre{margin-top:24px;background:var(--ink);color:#f1f0ee;font-family:var(--mono);
           <li><a href="https://github.com/repairer5812/task-mandate/blob/main/examples/agent-sandbox/README.ko.md">AI 에이전트 샌드박스 가이드</a></li>
         </ul>
         <p class="small">예약 시험 경로도 있습니다. 남은 자리는 <a href="/slots">/slots</a>에서 보고, 예약은 위임장을 붙여 <span class="mono">POST /reserve</span>로 보냅니다. 자리는 첫 예약 후 한 시간이 지나면 처음 상태로 돌아갑니다.</p>
-        <p class="small">실험용 연구 구현입니다. npm에 올라간 패키지 버전은 0.2.0입니다. v0는 오프라인 검증입니다. 파일럿의 철회와 감사 로그는 hono와 store-pg에 있습니다. /sim과 /civil 화면은 이 사이트에만 있습니다. 실제 서비스용이 아닙니다.</p>
+        <p class="small">실험용 연구 구현입니다. npm에 올라간 패키지 버전은 0.3.0입니다. v0과 엄격 프로파일 v1은 오프라인 검증입니다. 파일럿의 철회와 감사 로그는 hono와 store-pg에 있습니다. /sim과 /civil 화면은 이 사이트에만 있습니다. 실제 서비스용이 아닙니다.</p>
       </div>
     </div>
   </section>

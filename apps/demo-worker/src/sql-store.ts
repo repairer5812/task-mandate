@@ -5,14 +5,9 @@ import { clearAuditTables, ensureAuditSchema } from "./audit-sql";
 import { parseSeats } from "./config";
 import { decodeKey, encodeKey } from "./keys";
 import { clearSimTables, ensureSimSchema } from "./sim-sql";
+import { num, one, type Sql } from "./sql-helpers";
 
-interface SqlRows {
-  toArray(): Record<string, unknown>[];
-}
-
-export interface Sql {
-  exec(query: string, ...bindings: unknown[]): SqlRows & Iterable<Record<string, unknown>>;
-}
+export type { Sql };
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS nonces (
@@ -53,12 +48,6 @@ CREATE TABLE IF NOT EXISTS civil_limit (
 
 const SEAT_RESET_KEY = "seat_reset_at";
 
-function num(value: unknown): number {
-  const parsed = typeof value === "number" ? value : Number(value);
-  if (!Number.isFinite(parsed)) throw new Error("stored value is not a number");
-  return parsed;
-}
-
 // Stored key stays `finished` so existing Durable Object rows stay readable.
 interface StoredPersonState {
   current?: PersonState["current"];
@@ -76,10 +65,6 @@ function storedPersonState(state: PersonState): string {
   const stored: StoredPersonState = { finished: state.displaced };
   if (state.current) stored.current = state.current;
   return JSON.stringify(stored);
-}
-
-function one(sql: Sql, query: string, ...bindings: unknown[]): Record<string, unknown> | undefined {
-  return sql.exec(query, ...bindings).toArray()[0];
 }
 
 export function ensureSchema(sql: Sql): void {

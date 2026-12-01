@@ -21,6 +21,7 @@ tsconfig.json
 tsconfig.build.json
 vitest.config.ts
 docs/*.md
+docs/features/*
 docs/profiles/*
 contracts/online-v1/*
 vectors/online-v1/*

@@ -36,33 +36,40 @@ async function reload(ctx: OnlineCtx, client: PgClientLike, receiptId: string): 
   return row ? rowToReceipt(row, text(row.task_ref)) : undefined;
 }
 
-export function commitReservation(ctx: OnlineCtx, input: ReceiptInput): Promise<OnlineResult<OnlineReceipt>> {
+async function withLockedReceipt(ctx: OnlineCtx, receiptId: string, run: (client: PgClientLike, current: OnlineReceipt, taskKey: string, chunkExp: number) => Promise<OnlineResult<OnlineReceipt> | undefined>): Promise<OnlineResult<OnlineReceipt>> {
   return withTx(ctx.pool, async (client) => {
     if (!(await writesOpen(ctx, client))) return onlineFail("STATUS_UNAVAILABLE");
-    const located = await loadReceipt(ctx, client, input.receiptId);
+    const located = await loadReceipt(ctx, client, receiptId);
     if (!located) return onlineFail("NOT_FOUND");
     const taskKey = text(located.task_key);
     await advisoryLock(client, taskLock(ctx, taskKey));
-    const loaded = await loadReceipt(ctx, client, input.receiptId, true);
+    const loaded = await loadReceipt(ctx, client, receiptId, true);
     if (!loaded) return onlineFail("NOT_FOUND");
     const current = rowToReceipt(loaded, text(loaded.task_ref));
+    const early = await run(client, current, taskKey, num(loaded.chunk_exp));
+    if (early) return early;
+    const after = await reload(ctx, client, current.receiptId);
+    return after ? finish(after) : onlineFail("STATUS_UNAVAILABLE");
+  });
+}
+
+export function commitReservation(ctx: OnlineCtx, input: ReceiptInput): Promise<OnlineResult<OnlineReceipt>> {
+  return withLockedReceipt(ctx, input.receiptId, async (client, current, taskKey, chunkExp) => {
     if (current.status !== "pending") return finish(current);
     const task = await loadTaskByKey(ctx, client, taskKey, true);
     const now = nowSec(ctx);
     const skew = ctx.clockSkewSec;
-    const pastEnd = task !== undefined && (now >= task.bound.tend + skew || now >= num(loaded.chunk_exp) + skew);
+    const pastEnd = task !== undefined && (now >= task.bound.tend + skew || now >= chunkExp + skew);
     const notCurrent = task !== undefined && (task.status !== "active" || task.generation !== current.generation || !(await keysActive(ctx, client, task.bound)));
     if (task === undefined || pastEnd || notCurrent) {
       await abortPending(ctx, client, current, taskKey, task, now);
-      const after = await reload(ctx, client, current.receiptId);
-      return after ? finish(after) : onlineFail("STATUS_UNAVAILABLE");
+      return undefined;
     }
     await advisoryLock(client, seatLock(ctx, current.facility, current.slot));
     const taken = await client.query(`UPDATE ${ctx.tables.seats} SET remaining = remaining - $1 WHERE facility = $2 AND slot = $3 AND remaining >= $1 RETURNING remaining`, [current.seats, current.facility, current.slot]);
     if (taken.rows.length !== 1) {
       await abortPending(ctx, client, current, taskKey, task, now);
-      const after = await reload(ctx, client, current.receiptId);
-      return after ? finish(after) : onlineFail("STATUS_UNAVAILABLE");
+      return undefined;
     }
     const confirmed = await client.query(`UPDATE ${ctx.tables.receipts} SET status = 'confirmed' WHERE receipt_id = $1 AND status = 'pending' RETURNING receipt_id`, [current.receiptId]);
     if (confirmed.rows.length !== 1) throw new Error("receipt confirm lost the pending row");
@@ -82,23 +89,13 @@ export function commitReservation(ctx: OnlineCtx, input: ReceiptInput): Promise<
       slot: current.slot,
       seats: current.seats,
     });
-    const after = await reload(ctx, client, current.receiptId);
-    return after ? finish(after) : onlineFail("STATUS_UNAVAILABLE");
+    return undefined;
   });
 }
 
 export function releaseReservation(ctx: OnlineCtx, input: ReceiptInput): Promise<OnlineResult<OnlineReceipt>> {
-  return withTx(ctx.pool, async (client) => {
-    if (!(await writesOpen(ctx, client))) return onlineFail("STATUS_UNAVAILABLE");
-    const located = await loadReceipt(ctx, client, input.receiptId);
-    if (!located) return onlineFail("NOT_FOUND");
-    const taskKey = text(located.task_key);
-    await advisoryLock(client, taskLock(ctx, taskKey));
-    const loaded = await loadReceipt(ctx, client, input.receiptId, true);
-    if (!loaded) return onlineFail("NOT_FOUND");
-    const current = rowToReceipt(loaded, text(loaded.task_ref));
+  return withLockedReceipt(ctx, input.receiptId, async (client, current, taskKey) => {
     if (current.status === "pending") await abortPending(ctx, client, current, taskKey, await loadTaskByKey(ctx, client, taskKey), nowSec(ctx));
-    const after = await reload(ctx, client, current.receiptId);
-    return after ? finish(after) : onlineFail("STATUS_UNAVAILABLE");
+    return undefined;
   });
 }

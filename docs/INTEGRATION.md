@@ -2,13 +2,15 @@
 
 English | [한국어](INTEGRATION.ko.md)
 
-How a website connects to this repository. The contract is [SPEC.md](SPEC.md). The pilot contract is [profiles/online-v1.md](profiles/online-v1.md). Published packages are version 0.2.0. The code is experimental research code.
+How a website connects to this repository. The contract is [SPEC.md](SPEC.md). The pilot contract is [profiles/online-v1.md](profiles/online-v1.md). Published packages are version 0.3.0. The code is experimental research code.
 
 Node.js 22 or later. From a checkout: `pnpm install --frozen-lockfile` and `pnpm build`.
 
 ## Which profile
 
 v0 is `urn:task-mandate:v0`. The site verifies the mandate and the request signature locally. `issueMandate`, `verifyRequest`, and `taskMandate` are the v0 entry points. `memoryStore()` or `createPgStore` implements `Store`. A stopped delegation stays usable until the current mandate expires. The quick start is [README.md](../README.md).
+
+v1 is `urn:task-mandate:v1`. Issue it with `issueMandate({ profile: "v1" })`. The default stays v0. The extra checks are in [SPEC.md](SPEC.md) section 16. The same verifier accepts a v0 mandate, and that mandate skips the v1 checks. A route that sets `requireProfile: "v1"` rejects v0 with `PROFILE_MISMATCH`.
 
 The pilot is `urn:task-mandate:pilot:online:1`. It covers one site and the reservation task `urn:example:workforce:reserve:v1`. The store must be `OnlineStoreV1`. Passing a v0 `Store`, including an object that also has the pilot methods, fails setup with `CONFIG_INVALID`. Revocation takes effect when this site commits the task row. A v0 verifier still returns `MANDATE_MALFORMED` for the pilot `vct`.
 

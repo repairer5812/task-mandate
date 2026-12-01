@@ -183,3 +183,40 @@ describe("middleware action count", () => {
     expect(decodeMandateUnverified(token)?.payload[CLAIM.jti]).not.toBe("task-9");
   });
 });
+
+describe("middleware v1 params", () => {
+  it("passes checkParams through and counts a matching v1 mandate", async () => {
+    const counted = countingStore();
+    const app = new Hono<MandateEnv>();
+    const mandate = taskMandate({ origin: SITE, store: counted.store, now: () => NOW });
+    app.post("/reserve", mandate({ requireTask: { type: "reserve", resource: "court-3" }, checkParams: (params) => params.slot === "19:00" }), (c) => c.json({ ok: true }));
+    const token = await issue(principal, agent, { profile: "v1", taskId: "job-1", taskEnd: new Date(NOW.getTime() + 7_200_000), task: { type: "reserve", resource: "court-3", params: { slot: "19:00" } } });
+    const response = await app.request(await signed(token, agent.priv));
+    expect(response.status).toBe(200);
+    expect(counted.consumed()).toBe(1);
+  });
+
+  it("does not count when the passed checker returns false", async () => {
+    const counted = countingStore();
+    const app = new Hono<MandateEnv>();
+    const mandate = taskMandate({ origin: SITE, store: counted.store, now: () => NOW });
+    app.post("/reserve", mandate({ requireTask: { type: "reserve", resource: "court-3" }, checkParams: (params) => params.slot === "19:00" }), (c) => c.json({ ok: true }));
+    const token = await issue(principal, agent, { profile: "v1", taskId: "job-1", taskEnd: new Date(NOW.getTime() + 7_200_000), task: { type: "reserve", resource: "court-3", params: { slot: "18:00" } } });
+    const response = await app.request(await signed(token, agent.priv));
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({ decision: "deny", code: "TASK_NOT_ALLOWED" });
+    expect(counted.consumed()).toBe(0);
+  });
+
+  it("rejects a v0 mandate when the route requires v1", async () => {
+    const counted = countingStore();
+    const app = new Hono<MandateEnv>();
+    const mandate = taskMandate({ origin: SITE, store: counted.store, now: () => NOW });
+    app.post("/reserve", mandate({ requireTask: { type: "reserve", resource: "court-3" }, requireProfile: "v1" }), (c) => c.json({ ok: true }));
+    const token = await issue(principal, agent);
+    const response = await app.request(await signed(token, agent.priv));
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({ decision: "deny", code: "PROFILE_MISMATCH" });
+    expect(counted.consumed()).toBe(0);
+  });
+});

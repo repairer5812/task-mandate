@@ -1,5 +1,7 @@
+import type { OnlineBound } from "./online-types.js";
+
 /** Pilot mandate after signature and shape checks. The owner comes from `pa`. */
-export interface OpenedOnline {
+export interface OpenedOnline extends Omit<OnlineBound, "ownerIss" | "ownerSub"> {
   tokenHash: string;
   jti: string;
   nbf: number;
@@ -7,18 +9,4 @@ export interface OpenedOnline {
   iat: number;
   pa: string;
   agentPublic: JsonWebKey;
-  authorityId: string;
-  aud: string;
-  iss: string;
-  sub: string;
-  tid: string;
-  agentKeyId: string;
-  principalThumb: string;
-  taskType: string;
-  resource: string;
-  params: Record<string, unknown>;
-  maxActions: number;
-  tbeg: number;
-  tend: number;
-  constraints: readonly string[];
 }

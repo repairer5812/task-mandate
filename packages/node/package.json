@@ -1,6 +1,6 @@
 {
   "name": "@task-mandate/node",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "exports": { ".": { "types": "./src/index.ts", "default": "./src/index.ts" }, "./browser": { "types": "./src/browser.ts", "default": "./src/browser.ts" } },

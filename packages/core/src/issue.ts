@@ -4,7 +4,7 @@ import { assertOrigin } from "./config.js";
 import { TaskMandateError } from "./error.js";
 import { importPrivateKey, normalizePublicJwk, randomId, thumbprint } from "./jwk.js";
 import { readAttestationClaims } from "./person.js";
-import { CLAIM, ISSUER_PREFIX, JOSE, PROFILE } from "./profile.js";
+import { CLAIM, ISSUER_PREFIX, JOSE, PROFILE, PROFILE_V1 } from "./profile.js";
 import type { Limits, Task } from "./types.js";
 import { ED25519, unixSeconds } from "./util.js";
 
@@ -26,6 +26,8 @@ export interface IssueInput {
   notBefore?: Date;
   durationSec: number;
   now?: Date;
+  /** Defaults to v0. v1 changes the `vct` and, when `limits` is set, requires `taskId` and `taskEnd`. */
+  profile?: "v0" | "v1";
 }
 
 function compactTask(task: Task): Task {
@@ -67,10 +69,22 @@ export async function issueMandate(input: IssueInput): Promise<string> {
   if (!Number.isInteger(input.durationSec) || input.durationSec < 1 || input.durationSec > MAX_ISSUE_SEC) {
     throw new TaskMandateError("INPUT_INVALID", "durationSec must be an integer from 1 to 2592000");
   }
+  const profile = input.profile ?? "v0";
+  if (profile !== "v0" && profile !== "v1") {
+    throw new TaskMandateError("INPUT_INVALID", "profile must be v0 or v1");
+  }
   if (input.limits !== undefined) {
     const maxActions = input.limits.maxActions;
     if (!Number.isInteger(maxActions) || maxActions < 1) {
       throw new TaskMandateError("INPUT_INVALID", "maxActions must be an integer greater than or equal to 1");
+    }
+  }
+  if (profile === "v1" && input.limits !== undefined) {
+    if (typeof input.taskId !== "string" || input.taskId === "") {
+      throw new TaskMandateError("INPUT_INVALID", "profile v1 with limits requires taskId");
+    }
+    if (input.taskEnd === undefined) {
+      throw new TaskMandateError("INPUT_INVALID", "profile v1 with limits requires taskEnd");
     }
   }
   if (input.notBefore !== undefined && (!(input.notBefore instanceof Date) || Number.isNaN(input.notBefore.getTime()))) {
@@ -107,7 +121,7 @@ export async function issueMandate(input: IssueInput): Promise<string> {
   const agentPublic = normalizePublicJwk(input.agentPublicKey);
   const iss = `${ISSUER_PREFIX}${await thumbprint(principalPublic)}`;
   const claims: Record<string, unknown> = {
-    [CLAIM.vct]: PROFILE.vct,
+    [CLAIM.vct]: profile === "v1" ? PROFILE_V1.vct : PROFILE.vct,
     [CLAIM.iss]: iss,
     [CLAIM.sub]: subjectOverride ?? iss,
     [CLAIM.aud]: input.audience,

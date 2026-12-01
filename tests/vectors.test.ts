@@ -20,6 +20,9 @@ const CODES = [
   "BODY_TOO_LARGE",
   "REPLAY",
   "TASK_NOT_ALLOWED",
+  "LIMITS_UNBOUND",
+  "PARAMS_UNCHECKED",
+  "PROFILE_MISMATCH",
   "LIMIT_EXCEEDED",
   "PERSON_REQUIRED",
   "PERSON_INVALID",
@@ -30,7 +33,7 @@ interface VectorFile {
   name: string;
   now: string;
   config: { origin: string; maxBodyBytes?: number };
-  route?: { requireTask?: { type: string; resource?: string } };
+  route?: { requireTask?: { type: string; resource?: string }; requireProfile?: "v1" };
   steps: { request: { method: string; url: string; headers: Record<string, string>; body?: string }; expected: StoredDecision & { actionConsumed?: boolean } }[];
 }
 

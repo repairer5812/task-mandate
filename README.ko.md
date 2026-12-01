@@ -5,7 +5,7 @@
 
 task-mandate는 기존 표준을 묶은 프로파일이다. 위임장은 SD-JWT VC로 만들고, 요청마다 IETF Web Bot Auth 태그를 붙인 RFC 9421 HTTP 메시지 서명을 단다. 키는 Ed25519다. 여기에 헤더 하나와 클레임 몇 개를 더했고, 그 목록은 명세에 있다.
 
-상태: 실험용 연구 코드, 버전 0.2이다. 실제 서비스용이 아니다. 코드는 자동 검토만 거쳤다.
+상태: 실험용 연구 코드, 버전 0.3이다. 실제 서비스용이 아니다. 코드는 자동 검토만 거쳤다.
 
 - 명세: [docs/SPEC.ko.md](docs/SPEC.ko.md) (영어 원문: [docs/SPEC.md](docs/SPEC.md))
 - 연동: [docs/INTEGRATION.ko.md](docs/INTEGRATION.ko.md) (영어: [docs/INTEGRATION.md](docs/INTEGRATION.md))

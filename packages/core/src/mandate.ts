@@ -1,12 +1,13 @@
 import { decodeJwt, Jwt, splitSdJwt } from "@sd-jwt/core";
 import { importPublicKey, normalizePublicJwk, thumbprint } from "./jwk.js";
 import { LIMIT, utf8Size } from "./limits.js";
-import { CLAIM, ISSUER_PREFIX, JOSE, PROFILE } from "./profile.js";
+import { CLAIM, ISSUER_PREFIX, JOSE, PROFILE, PROFILE_V1 } from "./profile.js";
 import type { Limits, ReasonCode, Task } from "./types.js";
 import { isRecord, verifyEd25519 } from "./util.js";
 
 /** Mandate fields after the signature and shape checks. */
 export interface OpenedMandate {
+  profile: "v0" | "v1";
   iss: string;
   sub: string;
   aud: string;
@@ -119,7 +120,9 @@ export async function openMandate(token: string, options?: { onePerPerson?: bool
   if (!decoded) return malformed();
   const { header, payload, jwt } = decoded;
   if (header[JOSE.typ] !== JOSE.typValue) return malformed();
-  if (payload[CLAIM.vct] !== PROFILE.vct) return malformed();
+  const vct = payload[CLAIM.vct];
+  if (vct !== PROFILE.vct && vct !== PROFILE_V1.vct) return malformed();
+  const profile = vct === PROFILE_V1.vct ? "v1" : "v0";
   const iss = requiredString(payload[CLAIM.iss]);
   const sub = requiredString(payload[CLAIM.sub]);
   const aud = requiredString(payload[CLAIM.aud]);
@@ -176,9 +179,10 @@ export async function openMandate(token: string, options?: { onePerPerson?: bool
   } catch {
     return malformed();
   }
+  if (profile === "v1" && limits && (tid === undefined || tend === undefined)) return malformed();
   if (options?.onePerPerson === true && tid !== undefined && tbeg === undefined) return malformed();
 
   if (!(await issuerSignatureMatches(header, iss, jwt))) return sigInvalid();
 
-  return { ok: true, mandate: { iss, sub, aud, agentPublic, agentKeyId, task, ...(limits ? { limits } : {}), iat, nbf, exp, jti, ...(tid ? { tid } : {}), ...(tend !== undefined ? { tend } : {}), ...(tbeg !== undefined ? { tbeg } : {}), ...(pa !== undefined ? { pa } : {}) } };
+  return { ok: true, mandate: { profile, iss, sub, aud, agentPublic, agentKeyId, task, ...(limits ? { limits } : {}), iat, nbf, exp, jti, ...(tid ? { tid } : {}), ...(tend !== undefined ? { tend } : {}), ...(tbeg !== undefined ? { tbeg } : {}), ...(pa !== undefined ? { pa } : {}) } };
 }

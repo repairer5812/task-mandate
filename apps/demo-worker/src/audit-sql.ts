@@ -1,7 +1,7 @@
 import { type AuditEntryBody, buildConsistencyProof, buildInclusionProof, merkleRoot, normalizePublicJwk, type SignedAuditEntry, signAuditEntry, signTreeHead, taskAuditGenesisHash, thumbprint } from "@task-mandate/core";
 import { normalizePrivateJwk } from "@task-mandate/core/internal";
 import { CIVIL_AUTHORITY_ID, type CivilAppliedResult, type CivilAuditConsistency, type CivilAuditHead, type CivilAuditProof, type CivilRevokedResult } from "@task-mandate/demo-site";
-import type { Sql } from "./sql-store";
+import { num, one, type Sql } from "./sql-helpers";
 
 const AUDIT_SCHEMA = `
 CREATE TABLE IF NOT EXISTS civil_audit_key (
@@ -29,16 +29,6 @@ interface AuditKey {
   keyId: string;
   priv: JsonWebKey;
   pub: JsonWebKey;
-}
-
-function num(value: unknown): number {
-  const parsed = typeof value === "number" ? value : Number(value);
-  if (!Number.isFinite(parsed)) throw new Error("stored value is not a number");
-  return parsed;
-}
-
-function one(sql: Sql, query: string, ...bindings: unknown[]): Record<string, unknown> | undefined {
-  return sql.exec(query, ...bindings).toArray()[0];
 }
 
 export function ensureAuditSchema(sql: Sql): void {

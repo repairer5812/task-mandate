@@ -69,6 +69,12 @@ export async function verifyRequest(request: Request, config: VerifierConfig, ro
     if (mandate.task.type !== required.type) return deny("TASK_NOT_ALLOWED");
     if (required.resource !== undefined && mandate.task.resource !== required.resource) return deny("TASK_NOT_ALLOWED");
   }
+  if (route.requireProfile !== undefined && mandate.profile !== route.requireProfile) return deny("PROFILE_MISMATCH");
+  if (mandate.profile === "v1" && mandate.limits && !required) return deny("LIMITS_UNBOUND");
+  if (mandate.profile === "v1" && mandate.task.params !== undefined) {
+    if (!route.checkParams) return deny("PARAMS_UNCHECKED");
+    if ((await route.checkParams(mandate.task.params, request)) !== true) return deny("TASK_NOT_ALLOWED");
+  }
 
   const taskId = mandate.tid ?? mandate.jti;
 

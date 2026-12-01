@@ -2,12 +2,13 @@
 
 ## Status
 
-task-mandate is experimental research code (0.2). It is not for production use. It has had automated review only. No independent human security audit has been done.
+task-mandate is experimental research code (0.3). It is not for production use. It has had automated review only. No independent human security audit has been done.
 
 ## Supported versions
 
 | Version | Supported |
 | --- | --- |
+| 0.3.x | Yes (experimental) |
 | 0.2.x | Yes (experimental) |
 | 0.1.x | Yes (experimental) |
 | < 0.1.0 | No |

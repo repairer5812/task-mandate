@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.0
+
+Published as 0.3.0. Experimental.
+
+- Profile `urn:task-mandate:v1`. Issue it with `issueMandate({ profile: "v1" })`. The default stays v0. A route that omits `requireProfile` keeps the 0.2.0 checks.
+- A v1 mandate with `limits` requires `taskId` and `taskEnd`. A signed v1 token with limits but without `tid` or `tend` is `MANDATE_MALFORMED`.
+- On v1, limits without `requireTask` are `LIMITS_UNBOUND`. Present `task.params`, including an empty object, without `checkParams` is `PARAMS_UNCHECKED`. A checker result other than `true` is `TASK_NOT_ALLOWED`. These denials do not consume an action.
+- A route may set `requireProfile: "v1"`. Any other profile is `PROFILE_MISMATCH` before the action count.
+
 ## 0.2.0
 
 Published as 0.2.0. Experimental.

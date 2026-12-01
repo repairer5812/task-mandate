@@ -14,6 +14,9 @@ export type ReasonCode =
   | "BODY_TOO_LARGE"
   | "REPLAY"
   | "TASK_NOT_ALLOWED"
+  | "LIMITS_UNBOUND"
+  | "PARAMS_UNCHECKED"
+  | "PROFILE_MISMATCH"
   | "LIMIT_EXCEEDED"
   | "PERSON_REQUIRED"
   | "PERSON_INVALID"
@@ -113,6 +116,18 @@ export interface VerifierConfig {
 /** Optional task constraint for one route. */
 export interface RoutePolicy {
   requireTask?: { type: string; resource?: string };
+  /**
+   * v1 only. Called after the task type check and before an action is counted.
+   * Return true when the signed `task.params` match this request.
+   * v0 does not call this function.
+   */
+  checkParams?: (params: Record<string, unknown>, request: Request) => boolean | Promise<boolean>;
+  /**
+   * When set, the mandate profile must be this value.
+   * A different profile is `PROFILE_MISMATCH` and does not count an action.
+   * Omit it to accept v0 and v1.
+   */
+  requireProfile?: "v1";
 }
 
 /** Per-caller limit checked before signature verification. `false` means the caller is over the limit. */

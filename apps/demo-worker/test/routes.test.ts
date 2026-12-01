@@ -41,6 +41,16 @@ describe("worker routes", () => {
     expect(html).toContain("playsinline");
     expect(html).not.toMatch(/<video[^>]*\smuted[\s>]/);
     expect(html).toContain("한 장으로 보면 이렇습니다");
+    expect(html).toContain("0.3.0");
+    expect(html).not.toContain("0.2.0");
+
+    const css = await call("http://127.0.0.1:8787/home.css");
+    expect(css.status).toBe(200);
+    expect(css.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
+
+    const introJs = await call("http://127.0.0.1:8787/js/home-intro.js");
+    expect(introJs.status).toBe(200);
+    expect(introJs.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
 
     const slots = await call("http://127.0.0.1:8787/slots");
     expect(slots.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");

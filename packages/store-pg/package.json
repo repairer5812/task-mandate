@@ -1,6 +1,6 @@
 {
   "name": "@task-mandate/store-pg",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "PostgreSQL Store and OnlineStoreV1 adapter for task-mandate.",
   "license": "Apache-2.0",
   "type": "module",

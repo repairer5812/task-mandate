@@ -1,5 +1,5 @@
 import { advanceCivilWindow, civilWindowCutoff } from "@task-mandate/demo-site";
-import type { Sql } from "./sql-store.js";
+import { num, one, type Sql } from "./sql-helpers.js";
 
 const SIM_SCHEMA = `
 CREATE TABLE IF NOT EXISTS sim_llm_limit (
@@ -21,16 +21,6 @@ CREATE TABLE IF NOT EXISTS sim_budget (
 const WINDOWS = new Set(["sim_llm_limit", "sim_attest_limit"]);
 
 export type SimWindow = "sim_llm_limit" | "sim_attest_limit";
-
-function num(value: unknown): number {
-  const parsed = typeof value === "number" ? value : Number(value);
-  if (!Number.isFinite(parsed)) throw new Error("stored value is not a number");
-  return parsed;
-}
-
-function one(sql: Sql, query: string, ...bindings: unknown[]): Record<string, unknown> | undefined {
-  return sql.exec(query, ...bindings).toArray()[0];
-}
 
 export function ensureSimSchema(sql: Sql): void {
   sql.exec(SIM_SCHEMA);

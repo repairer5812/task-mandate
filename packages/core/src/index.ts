@@ -63,7 +63,7 @@ export type {
 export { onlineFail, onlineHttpStatus } from "./online-types.js";
 export { verifyOnlineRequest } from "./online-verify.js";
 export { issuePersonAttestation, pairwiseId } from "./person.js";
-export { ISSUER_PREFIX, ONLINE_BODY, ONLINE_CLAIM, ONLINE_CONSTRAINT, ONLINE_ERROR_VERSION, ONLINE_JWK, ONLINE_PATH, ONLINE_PROFILE, ONLINE_TASK, PROFILE, SIGNATURE_MAX_AGE_SEC } from "./profile.js";
+export { ISSUER_PREFIX, ONLINE_BODY, ONLINE_CLAIM, ONLINE_CONSTRAINT, ONLINE_ERROR_VERSION, ONLINE_JWK, ONLINE_PATH, ONLINE_PROFILE, ONLINE_TASK, PROFILE, PROFILE_V1, SIGNATURE_MAX_AGE_SEC } from "./profile.js";
 export type { LeasePlan, RenewStep } from "./renew.js";
 export { nextRenewal } from "./renew.js";
 export { memoryStore } from "./store.js";

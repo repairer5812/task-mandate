@@ -1,4 +1,4 @@
-import { canonicalJson, type OnlineResult, onlineFail, type ReadTaskInput, type RegisterChunkInput, type RegisteredTask, type RegisterTaskInput, type RevokeResult, type RevokeTaskInput, sameBound, type TaskView } from "@task-mandate/core";
+import { canonicalJson, type OnlineActor, type OnlineResult, onlineFail, type ReadTaskInput, type RegisterChunkInput, type RegisteredTask, type RegisterTaskInput, type RevokeResult, type RevokeTaskInput, sameBound, type TaskView } from "@task-mandate/core";
 import { activateNewKeys, createAllowed, manageAllowed } from "./online-access.js";
 import { appendAuditEntry } from "./online-audit.js";
 import { journalHas, loadTaskByKey, loadTaskByRef, nowSec, type OnlineCtx, rowToReceipt, storedTaskKey, type TaskRow, taskLock, writesOpen } from "./online-ctx.js";
@@ -67,16 +67,21 @@ export function registerTask(ctx: OnlineCtx, input: RegisterTaskInput): Promise<
   });
 }
 
-export function registerChunk(ctx: OnlineCtx, input: RegisterChunkInput): Promise<OnlineResult<{ jti: string; taskRef: string }>> {
+async function withManagedTask<T>(ctx: OnlineCtx, actor: OnlineActor, taskRef: string, run: (client: PgClientLike, task: TaskRow) => Promise<OnlineResult<T>>): Promise<OnlineResult<T>> {
   return withTx(ctx.pool, async (client) => {
-    const located = await loadTaskByRef(ctx, client, input.taskRef);
-    const denied = manageAllowed(input.actor, located);
-    if (denied) return denied;
-    if (!located) return onlineFail("NOT_FOUND");
+    const located = await loadTaskByRef(ctx, client, taskRef);
+    const denied = manageAllowed(actor, located);
+    if (denied || !located) return denied ?? onlineFail("NOT_FOUND");
     await advisoryLock(client, taskLock(ctx, located.taskKey));
-    const task = await loadTaskByRef(ctx, client, input.taskRef, true);
+    const task = await loadTaskByRef(ctx, client, taskRef, true);
     if (!task) return onlineFail("NOT_FOUND");
     if (!(await writesOpen(ctx, client))) return onlineFail("STATUS_UNAVAILABLE");
+    return run(client, task);
+  });
+}
+
+export function registerChunk(ctx: OnlineCtx, input: RegisterChunkInput): Promise<OnlineResult<{ jti: string; taskRef: string }>> {
+  return withManagedTask(ctx, input.actor, input.taskRef, async (client, task) => {
     if (task.status === "revoked") return onlineFail("TASK_REVOKED");
     if (!sameBound(task.bound, input.bound)) return onlineFail("TASK_NOT_ALLOWED");
     if (input.nbf > input.exp || input.exp > task.bound.tend || input.nbf < task.bound.tbeg) return onlineFail("TASK_NOT_ALLOWED");
@@ -91,14 +96,7 @@ export function registerChunk(ctx: OnlineCtx, input: RegisterChunkInput): Promis
 }
 
 export function revokeTask(ctx: OnlineCtx, input: RevokeTaskInput): Promise<OnlineResult<RevokeResult>> {
-  return withTx(ctx.pool, async (client) => {
-    const located = await loadTaskByRef(ctx, client, input.taskRef);
-    const denied = manageAllowed(input.actor, located);
-    if (denied || !located) return denied ?? onlineFail("NOT_FOUND");
-    await advisoryLock(client, taskLock(ctx, located.taskKey));
-    const task = await loadTaskByRef(ctx, client, input.taskRef, true);
-    if (!task) return onlineFail("NOT_FOUND");
-    if (!(await writesOpen(ctx, client))) return onlineFail("STATUS_UNAVAILABLE");
+  return withManagedTask(ctx, input.actor, input.taskRef, async (client, task) => {
     const revokedAt = nowSec(ctx);
     if (task.status === "revoked") return pass(204, { taskRef: task.taskRef, generation: task.generation, revokedAt: task.revokedAt ?? revokedAt, status: "revoked" as const });
     const updated = await client.query(`UPDATE ${ctx.tables.tasks} SET status = 'revoked', generation = generation + 1, revoked_at = $1 WHERE task_ref = $2 AND status = 'active' RETURNING generation`, [revokedAt, task.taskRef]);

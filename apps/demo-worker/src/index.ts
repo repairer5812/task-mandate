@@ -10,7 +10,7 @@ import { MandateStore } from "./store";
 
 export { MandateStore };
 
-const ASSET_PATHS = new Set(["/favicon.ico", "/favicon.svg", "/apple-touch-icon.png", "/js/task-mandate.js", "/js/civil-audit.js", "/vendor/three.module.min.js", "/vendor/three.LICENSE", "/vendor/pretendard.LICENSE"]);
+const ASSET_PATHS = new Set(["/favicon.ico", "/favicon.svg", "/apple-touch-icon.png", "/home.css", "/js/home-intro.js", "/js/task-mandate.js", "/js/civil-audit.js", "/vendor/three.module.min.js", "/vendor/three.LICENSE", "/vendor/pretendard.LICENSE"]);
 
 function isStaticAsset(pathname: string): boolean {
   return ASSET_PATHS.has(pathname) || pathname.startsWith("/sim/") || pathname.startsWith("/media/") || pathname.startsWith("/vendor/pretendard/");

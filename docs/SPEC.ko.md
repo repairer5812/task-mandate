@@ -317,3 +317,24 @@ M1 파일럿 프로필은 `urn:task-mandate:pilot:online:1`이다. 서명 클레
 파일럿 철회는 사이트가 업무 행을 `active`에서 `revoked`로 커밋한 때 효력이 생긴다. 권한이 확인된 같은 철회를 다시 보내도 세대는 오르지 않고 204를 반환한다. `admit`은 예산만 예약한다. 좌석 차감과 영수증 확정은 같은 데이터베이스의 다음 트랜잭션이다. 상태를 확인할 수 없으면 새 민감 쓰기는 `503 STATUS_UNAVAILABLE`로 거절하고, v0 경로로 다시 시도하지 않는다. 파일럿은 허용 결정을 캐시하지 않는다.
 
 파일럿 기대값은 `vectors/online-v1/expectations.json`에 손으로 적어 둔다. `pnpm vectors`가 이 파일을 만들지 않는다.
+
+## 16. 프로파일 v1
+
+`urn:task-mandate:v1`은 별도의 자격 유형이다. 1절부터 14절은 `urn:task-mandate:v0`를 설명한다. 0.2.0 검증기는 v1 `vct`에 `MANDATE_MALFORMED`를 반환한다. 이 라이브러리는 둘 다 받는다. v0 위임장은 v0 검사를 그대로 따른다. 파일럿 `vct`는 이 경로에서 계속 `MANDATE_MALFORMED`다.
+
+`issueMandate({ profile: "v1" })`로 발급한다. 기본값은 v0다. `limits`가 있으면 v1 발급은 비어 있지 않은 `taskId`와 `taskEnd`를 요구한다. 서명 클레임 이름은 v0와 같다. 토큰에서 다른 점은 `vct`와, `limits`가 있을 때 `tid`와 `tend`가 있어야 한다는 점이다.
+
+19번 검사 다음, 20번 검사 전에 아래 검사를 한다. 처음 실패한 검사가 결과다. V1은 모든 위임장에 적용된다. V2부터 V4는 위임장 프로파일이 v1일 때만 적용된다.
+
+| 순서 | 조건 | 코드 |
+| --- | --- | --- |
+| V1 | `requireProfile`이 있고 위임장 프로파일과 다르다. | `PROFILE_MISMATCH` |
+| V2 | `limits`가 있고 경로에 `requireTask`가 없다. | `LIMITS_UNBOUND` |
+| V3 | `task.params`가 있다. 빈 객체도 포함한다. 경로에 `checkParams`가 없다. | `PARAMS_UNCHECKED` |
+| V4 | `checkParams`가 `true`가 아닌 값을 반환한다. | `TASK_NOT_ALLOWED` |
+
+`checkParams(params, request)`는 v1에서만 호출한다. 동기 함수여도 되고 프로미스를 반환해도 된다. 함수가 예외를 던지면 사유 코드로 바꾸지 않는다. 함수가 통과하면 기존의 횟수 차감으로 이어진다. `limits`가 없는 v1 위임장은 `requireTask`가 없는 경로에서도 검증된다. `task.params`가 없으면 `checkParams`를 호출하지 않는다.
+
+이 검사는 서로 다른 `tid`의 횟수 장부를 합치지 않는다. 모든 경로에 `requireTask`를 강제하지 않는다. Hono의 환급 규칙은 바꾸지 않는다.
+
+경로에 `requireProfile`이 없으면 v0 위임장도 받고, 그 위임장은 V2부터 V4를 건너뛴다. `requireProfile`을 `"v1"`로 두면 다른 프로파일은 횟수 차감 전에 `PROFILE_MISMATCH`로 거절한다. 허용 결과에는 프로파일이 없다. 작업 종류가 다르면 기존처럼 `TASK_NOT_ALLOWED`가 먼저다.

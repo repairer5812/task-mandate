@@ -316,3 +316,24 @@ The M1 pilot profile is `urn:task-mandate:pilot:online:1`. Its signed claims, `O
 A pilot revocation takes effect when the site commits the task row from `active` to `revoked`. The commit is single-shot: a second authorized revoke does not increase the generation. `admit` reserves budget only. The seat decrement and receipt confirmation are a later transaction in the same database. The site refuses a new sensitive write with `503 STATUS_UNAVAILABLE` when it cannot confirm state, and it does not retry that write on the v0 path. The pilot does not cache an allow decision.
 
 The hand-written pilot expectations live in `vectors/online-v1/expectations.json`. They are not produced by `pnpm vectors`.
+
+## 16. Profile v1
+
+`urn:task-mandate:v1` is a separate credential type. Sections 1 through 14 still describe `urn:task-mandate:v0`. A 0.2.0 verifier returns `MANDATE_MALFORMED` for the v1 `vct`. This library accepts both. A v0 mandate keeps the v0 checks. The pilot `vct` stays `MANDATE_MALFORMED` on this path.
+
+Issue a v1 mandate with `issueMandate({ profile: "v1" })`. The default remains v0. When `limits` is set, v1 issuance requires a non-empty `taskId` and a `taskEnd`. The signed claims use the same names as v0. The `vct` is the only wire difference, plus the presence of `tid` and `tend` whenever `limits` is present.
+
+After check 19, and before check 20, the verifier runs these checks. The first failure is the result. V1 applies to every mandate. V2 through V4 apply only when the mandate profile is v1.
+
+| Order | Condition | Code |
+| --- | --- | --- |
+| V1 | `requireProfile` is set and the mandate profile is different. | `PROFILE_MISMATCH` |
+| V2 | `limits` is present and the route has no `requireTask`. | `LIMITS_UNBOUND` |
+| V3 | `task.params` is present, including an empty object, and the route has no `checkParams`. | `PARAMS_UNCHECKED` |
+| V4 | `checkParams` returns a value other than `true`. | `TASK_NOT_ALLOWED` |
+
+`checkParams(params, request)` runs only for v1. It may be synchronous or return a promise. A thrown checker is not turned into a reason code. A passing checker is followed by the normal action count. A v1 mandate without `limits` still verifies on a route that has no `requireTask`. A v1 mandate without `task.params` does not call `checkParams`.
+
+These checks do not merge counters for different `tid` values. They do not make `requireTask` mandatory on every route. They do not change Hono's refund rule.
+
+A route that omits `requireProfile` still accepts a v0 mandate, and that mandate skips V2 through V4. Set `requireProfile` to `"v1"` to reject any other profile with `PROFILE_MISMATCH` before the action count. The allow result does not include the profile. A task type mismatch remains `TASK_NOT_ALLOWED` and is checked first.

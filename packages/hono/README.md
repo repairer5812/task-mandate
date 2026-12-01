@@ -2,7 +2,7 @@
 
 Hono verification middleware (`taskMandate`) and types for `task-mandate`. `store` is required. The middleware refunds the consumed action count if the route handler throws or returns a non-2xx status code.
 
-Experimental research implementation (0.2). Not for production.
+Experimental research implementation (0.3). Not for production.
 
 [Test with an AI agent](https://github.com/repairer5812/task-mandate/tree/main/examples/agent-sandbox) using the public mock API.
 

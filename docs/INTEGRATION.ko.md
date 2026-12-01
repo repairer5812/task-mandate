@@ -2,13 +2,15 @@
 
 [English](INTEGRATION.md) | 한국어
 
-웹사이트가 이 저장소에 연결하는 방법이다. 계약은 [SPEC.ko.md](SPEC.ko.md)이고, 영어 원문이 우선이다. 파일럿 계약은 [profiles/online-v1.md](profiles/online-v1.md)이다. 공개 패키지 버전은 0.2.0이다. 코드는 실험용 연구 코드다.
+웹사이트가 이 저장소에 연결하는 방법이다. 계약은 [SPEC.ko.md](SPEC.ko.md)이고, 영어 원문이 우선이다. 파일럿 계약은 [profiles/online-v1.md](profiles/online-v1.md)이다. 공개 패키지 버전은 0.3.0이다. 코드는 실험용 연구 코드다.
 
 Node.js 22 이상이 필요하다. 체크아웃에서는 `pnpm install --frozen-lockfile` 다음에 `pnpm build`를 실행한다.
 
 ## 어느 프로파일인가
 
 v0는 `urn:task-mandate:v0`이다. 사이트는 위임장과 요청 서명을 자기 쪽에서 검증한다. 진입점은 `issueMandate`, `verifyRequest`, `taskMandate`다. `memoryStore()`와 `createPgStore`가 `Store`를 구현한다. 위임을 중단해도 현재 위임장은 만료될 때까지 쓸 수 있다. 빠른 시작은 [README.ko.md](../README.ko.md)에 있다.
+
+v1은 `urn:task-mandate:v1`이다. 발급은 `issueMandate`에 `profile: "v1"`을 넘긴다. 기본값은 v0다. 추가 검사는 [SPEC.ko.md](SPEC.ko.md) 16절에 있다. 같은 경로에 v0 위임장을 내도 검증기는 받고, v1 검사는 하지 않는다. 경로에 `requireProfile: "v1"`을 두면 v0는 `PROFILE_MISMATCH`로 거절된다.
 
 파일럿은 `urn:task-mandate:pilot:online:1`이다. 사이트 하나와 예약 과업 `urn:example:workforce:reserve:v1`을 다룬다. 저장소는 `OnlineStoreV1`이어야 한다. v0 `Store`를 넘기면 설정이 `CONFIG_INVALID`로 실패한다. 파일럿 메서드를 함께 가진 객체도 같다. 철회는 이 사이트가 과업 행을 확정할 때 적용된다. v0 검증기는 파일럿 `vct`에 `MANDATE_MALFORMED`를 반환한다.
 

@@ -305,6 +305,31 @@ async function build(keys: Keys): Promise<VectorFile[]> {
     }),
   );
 
+  out.push(
+    await withRandom("v1-limits-unbound", async () => {
+      const token = await issue(keys, { profile: "v1", taskId: "v1-job", taskEnd: new Date(FIXED.getTime() + 7_200_000) });
+      const req = await signRequest(reserve(), { mandate: token, agentKey: keys.agent, now: FIXED });
+      return file("v1-limits-unbound", config, {}, [{ request: await dump(req), expected: { decision: "deny", code: "LIMITS_UNBOUND" } }]);
+    }),
+  );
+
+  out.push(
+    await withRandom("v1-profile-mismatch", async () => {
+      const token = await issue(keys);
+      const req = await signRequest(reserve(), { mandate: token, agentKey: keys.agent, now: FIXED });
+      const profileRoute = { requireTask: { type: "reserve", resource: "court-3" }, requireProfile: "v1" as const };
+      return file("v1-profile-mismatch", config, profileRoute, [{ request: await dump(req), expected: { decision: "deny", code: "PROFILE_MISMATCH" } }]);
+    }),
+  );
+
+  out.push(
+    await withRandom("v1-params-unchecked", async () => {
+      const token = await issue(keys, { profile: "v1", taskId: "v1-job-params", taskEnd: new Date(FIXED.getTime() + 7_200_000), task: { type: "reserve", resource: "court-3", params: { slot: "19:00" } } });
+      const req = await signRequest(reserve(), { mandate: token, agentKey: keys.agent, now: FIXED });
+      return file("v1-params-unchecked", config, route, [{ request: await dump(req), expected: { decision: "deny", code: "PARAMS_UNCHECKED" } }]);
+    }),
+  );
+
   out.push(await bodyTooLargeVector({ keys, site: SITE, now: FIXED, withRandom, file, issue: () => issue(keys), dump }));
   out.push(...(await personVectors({ keys, site: SITE, now: FIXED, withRandom, file, issue: (over) => issue(keys, over), reserve, dump, expectedAllow })));
   out.push(...(await limitVectors({ keys, site: SITE, now: FIXED, withRandom, file, issue: (over) => issue(keys, over), reserve, dump })));

@@ -1,6 +1,7 @@
 import { existsSync, writeFileSync, writeSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { openPilotStore } from "../src/store/online-store.js";
+import { NOW } from "./fixture.js";
 
 function say(line: string): void {
   writeSync(1, `${line}\n`);
@@ -44,7 +45,7 @@ if (mode === "hold" && filename) {
   db.close();
 } else if (mode === "commit" && filename && extra) {
   process.stdin.unref();
-  const store = openPilotStore(filename, { allowEphemeralAuditKey: true });
+  const store = openPilotStore(filename, { allowEphemeralAuditKey: true, now: () => NOW });
   const result = await store.commitReservation({ receiptId: extra });
   say(JSON.stringify({ pid: process.pid, ok: result.ok, status: result.ok ? result.value.status : null, code: result.ok ? null : result.code }));
   store.close();

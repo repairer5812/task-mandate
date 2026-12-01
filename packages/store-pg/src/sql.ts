@@ -68,10 +68,10 @@ export async function advisoryLock(client: PgClientLike, lockKey: string): Promi
   await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [lockKey]);
 }
 
-export async function withTx<T>(pool: PgPoolLike, run: (client: PgClientLike) => Promise<T>): Promise<T> {
+async function runTx<T>(pool: PgPoolLike, beginSql: string, run: (client: PgClientLike) => Promise<T>): Promise<T> {
   const client = await pool.connect();
   try {
-    await client.query("BEGIN");
+    await client.query(beginSql);
     const value = await run(client);
     await client.query("COMMIT");
     return value;
@@ -87,23 +87,12 @@ export async function withTx<T>(pool: PgPoolLike, run: (client: PgClientLike) =>
   }
 }
 
-export async function withReadTx<T>(pool: PgPoolLike, run: (client: PgClientLike) => Promise<T>): Promise<T> {
-  const client = await pool.connect();
-  try {
-    await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
-    const value = await run(client);
-    await client.query("COMMIT");
-    return value;
-  } catch (error) {
-    try {
-      await client.query("ROLLBACK");
-    } catch {
-      // The connection is already closed.
-    }
-    throw error;
-  } finally {
-    client.release();
-  }
+export function withTx<T>(pool: PgPoolLike, run: (client: PgClientLike) => Promise<T>): Promise<T> {
+  return runTx(pool, "BEGIN", run);
+}
+
+export function withReadTx<T>(pool: PgPoolLike, run: (client: PgClientLike) => Promise<T>): Promise<T> {
+  return runTx(pool, "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY", run);
 }
 
 /** Drop expired person slots. One transaction per person, in key order. */

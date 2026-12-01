@@ -8,7 +8,7 @@ export function mountKeys(app: Hono, runtime: PilotRuntime): void {
     if (blocked) return blocked;
     if (!originAllowed(c.req.raw, runtime.config.origin)) return pilotError(c, "AUTH_REQUIRED");
     const actor = await currentActor(c, runtime);
-    if (!actor || actor.kind !== "issuer" || actor.aud !== runtime.config.origin) return pilotError(c, "AUTH_REQUIRED");
+    if (actor?.kind !== "issuer" || actor.aud !== runtime.config.origin) return pilotError(c, "AUTH_REQUIRED");
     runtime.store.setKeyActive(c.req.param("keyId"), false);
     return c.body(null, 204);
   });
