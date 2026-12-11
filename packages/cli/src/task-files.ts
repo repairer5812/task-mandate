@@ -2,23 +2,19 @@ import { chmod, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "no
 import { homedir } from "node:os";
 import path from "node:path";
 import { writeSecret } from "./cli-basic.js";
-import { assertTaskId, isTaskId, parseTaskRecord, type TaskRecord } from "./task-record.js";
+import { assertTaskId, isTaskId, parseTaskRecord, type TaskRecord, taskPhase } from "./task-record.js";
 
 const TASK_FILE = "task.json";
 const PRINCIPAL_FILE = "principal.jwk";
 const AGENT_FILE = "agent.pub.jwk";
 const STOPPED_FILE = "stopped";
-const LOCK_DIR = "lock";
-const LOCK_PID = "pid";
 const DIR_MODE = 0o700;
 const FILE_MODE = 0o600;
-const DEFAULT_STALE_MS = 30_000;
-const PID_GRACE_MS = 1_000;
 
 export interface LoadedTask {
   record: TaskRecord;
   stopped: boolean;
-  principalKey: JsonWebKey;
+  principalKey?: JsonWebKey;
   agentPublicKey: JsonWebKey;
 }
 
@@ -33,14 +29,6 @@ function taskDir(home: string, taskId: string): string {
   return path.join(path.resolve(home), taskId);
 }
 
-// The lock path is one path segment. Acceptance tests use short ids, not only UUIDs.
-function lockHome(home: string, taskId: string): string {
-  if (taskId === "" || taskId === "." || taskId === ".." || taskId.includes("/") || taskId.includes("\\")) {
-    throw new Error("task id format is invalid");
-  }
-  return path.join(path.resolve(home), taskId);
-}
-
 function isEnoent(error: unknown): boolean {
   return typeof error === "object" && error !== null && "code" in error && (error as { code?: string }).code === "ENOENT";
 }
@@ -49,8 +37,21 @@ function json(value: unknown): string {
   return `${JSON.stringify(value, null, 2)}\n`;
 }
 
+// chmod only a directory this process created. An existing TM_HOME, including one reached by a symlink, keeps its mode.
 async function ensureDir(dir: string): Promise<void> {
-  await mkdir(dir, { recursive: true });
+  try {
+    await mkdir(dir, { mode: DIR_MODE });
+  } catch (error) {
+    if (isErrno(error, "EEXIST")) return;
+    if (!isErrno(error, "ENOENT")) throw error;
+    await mkdir(path.dirname(dir), { recursive: true });
+    try {
+      await mkdir(dir, { mode: DIR_MODE });
+    } catch (again) {
+      if (isErrno(again, "EEXIST")) return;
+      throw again;
+    }
+  }
   await chmod(dir, DIR_MODE);
 }
 
@@ -97,10 +98,16 @@ export async function createTask(home: string, record: TaskRecord, keys: { princ
   await ensureDir(root);
   await ensureDir(dir);
   await writeSecret(path.join(dir, PRINCIPAL_FILE), json(keys.principal));
-  await atomicWrite(path.join(dir, AGENT_FILE), json(keys.agent));
-  await mkdir(path.dirname(path.resolve(record.outPath)), { recursive: true });
-  await writeSecret(record.outPath, `${mandate.trim()}\n`);
-  await atomicWrite(path.join(dir, TASK_FILE), json(record));
+  try {
+    await atomicWrite(path.join(dir, AGENT_FILE), json(keys.agent));
+    await mkdir(path.dirname(path.resolve(record.outPath)), { recursive: true });
+    await writeSecret(record.outPath, `${mandate.trim()}\n`);
+    await atomicWrite(path.join(dir, TASK_FILE), json(record));
+  } catch (error) {
+    // The task was not created. Do not leave the principal key copy behind.
+    await rm(dir, { recursive: true, force: true });
+    throw error;
+  }
 }
 
 export async function readRecord(home: string, taskId: string): Promise<TaskRecord> {
@@ -118,7 +125,16 @@ export async function readRecord(home: string, taskId: string): Promise<TaskReco
 export async function loadTask(home: string, taskId: string): Promise<LoadedTask> {
   const record = await readRecord(home, taskId);
   const dir = taskDir(home, taskId);
-  return { record, stopped: await fileExists(path.join(dir, STOPPED_FILE)), principalKey: parseJwk(await readFile(path.join(dir, PRINCIPAL_FILE), "utf8"), "principal key"), agentPublicKey: parseJwk(await readFile(path.join(dir, AGENT_FILE), "utf8"), "agent key") };
+  const stopped = await fileExists(path.join(dir, STOPPED_FILE));
+  const agentPublicKey = parseJwk(await readFile(path.join(dir, AGENT_FILE), "utf8"), "agent key");
+  let principalKey: JsonWebKey | undefined;
+  try {
+    principalKey = parseJwk(await readFile(path.join(dir, PRINCIPAL_FILE), "utf8"), "principal key");
+  } catch (error) {
+    // A stopped or finished task can be reported again after the key copy is gone.
+    if (!isEnoent(error) || taskPhase(record, stopped, new Date()) === "running") throw error;
+  }
+  return { record, stopped, principalKey, agentPublicKey };
 }
 
 export async function readTasks(home: string): Promise<{ record: TaskRecord; stopped: boolean }[]> {
@@ -146,7 +162,15 @@ export async function readTasks(home: string): Promise<{ record: TaskRecord; sto
   return found;
 }
 
+// The copy under the task folder is deleted on stop and on finish. The key file passed to tm stays where the operator put it.
+export async function removePrincipalKey(home: string, taskId: string): Promise<void> {
+  await rm(path.join(taskDir(home, taskId), PRINCIPAL_FILE), { force: true });
+}
+
 export async function markStopped(home: string, taskId: string): Promise<TaskRecord> {
+  assertTaskId(taskId);
+  // Remove the key copy first, so a damaged task record cannot keep it on disk.
+  await removePrincipalKey(home, taskId);
   const record = await readRecord(home, taskId);
   await atomicWrite(path.join(taskDir(home, taskId), STOPPED_FILE), "");
   return record;
@@ -157,105 +181,21 @@ export async function isStopped(home: string, taskId: string): Promise<boolean> 
   return fileExists(path.join(taskDir(home, taskId), STOPPED_FILE));
 }
 
-export async function saveCurrent(home: string, taskId: string, window: { nbf: Date; exp: Date }): Promise<void> {
+export async function saveCurrent(home: string, taskId: string, window: { nbf: Date; exp: Date }, subject?: string): Promise<void> {
   const record = await readRecord(home, taskId);
-  const next: TaskRecord = { ...record, current: { nbf: window.nbf.toISOString(), exp: window.exp.toISOString() } };
+  const next: TaskRecord = { ...record, ...(record.subject === undefined && subject !== undefined ? { subject } : {}), current: { nbf: window.nbf.toISOString(), exp: window.exp.toISOString() } };
   await atomicWrite(path.join(taskDir(home, taskId), TASK_FILE), json(next));
 }
 
 // Replace the output file first, then the state file. A failed output write leaves state unchanged.
-export async function saveIssued(home: string, taskId: string, window: { nbf: Date; exp: Date }, outPath: string, mandate: string): Promise<void> {
+export async function saveIssued(home: string, taskId: string, window: { nbf: Date; exp: Date }, outPath: string, mandate: string, subject?: string): Promise<void> {
   await mkdir(path.dirname(path.resolve(outPath)), { recursive: true });
   await writeSecret(outPath, mandate);
-  await saveCurrent(home, taskId, window);
+  await saveCurrent(home, taskId, window, subject);
 }
 
 function isErrno(error: unknown, code: string): boolean {
   return typeof error === "object" && error !== null && "code" in error && (error as { code?: string }).code === code;
 }
 
-function pidAlive(pid: number): boolean {
-  if (!Number.isInteger(pid) || pid <= 0) return false;
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    return isErrno(error, "EPERM");
-  }
-}
-
-async function readLockPid(lockDir: string): Promise<number | undefined> {
-  try {
-    const text = (await readFile(path.join(lockDir, LOCK_PID), "utf8")).trim();
-    if (!/^\d+$/.test(text)) return undefined;
-    const pid = Number(text);
-    return Number.isSafeInteger(pid) ? pid : undefined;
-  } catch (error) {
-    if (isEnoent(error)) return undefined;
-    throw error;
-  }
-}
-
-async function lockIsStale(lockDir: string, staleMs: number): Promise<boolean> {
-  let age: number;
-  try {
-    const info = await stat(lockDir);
-    if (!info.isDirectory()) return true;
-    age = Date.now() - info.mtimeMs;
-  } catch (error) {
-    if (isEnoent(error)) return true;
-    throw error;
-  }
-  const pid = await readLockPid(lockDir);
-  if (pid !== undefined) return !pidAlive(pid);
-  return age >= Math.max(staleMs, PID_GRACE_MS);
-}
-
-async function sleep(ms: number): Promise<void> {
-  await new Promise<void>((resolve) => {
-    setTimeout(resolve, ms);
-  });
-}
-
-// Lock with mkdir. Remove a lock left by a dead process or an old timestamp.
-export async function withTaskLock<T>(home: string, taskId: string, body: () => Promise<T>, opts?: { staleMs?: number; sleep?: (ms: number) => Promise<void> }): Promise<T> {
-  const dir = lockHome(home, taskId);
-  const lockDir = path.join(dir, LOCK_DIR);
-  const wait = opts?.sleep ?? sleep;
-  const staleMs = opts?.staleMs ?? DEFAULT_STALE_MS;
-  for (;;) {
-    let created = false;
-    try {
-      await mkdir(lockDir);
-      created = true;
-      await chmod(lockDir, DIR_MODE);
-      const pidPath = path.join(lockDir, LOCK_PID);
-      await writeFile(pidPath, `${process.pid}\n`, { encoding: "utf8", mode: FILE_MODE });
-      await chmod(pidPath, FILE_MODE);
-      break;
-    } catch (error) {
-      if (created) {
-        await rm(lockDir, { recursive: true, force: true });
-        throw error;
-      }
-      if (!isErrno(error, "EEXIST")) throw error;
-      if (await lockIsStale(lockDir, staleMs)) {
-        const grave = path.join(dir, `.${LOCK_DIR}.${process.pid}.${crypto.randomUUID()}.stale`);
-        try {
-          await rename(lockDir, grave);
-        } catch (renameError) {
-          if (isEnoent(renameError)) continue;
-          throw renameError;
-        }
-        await rm(grave, { recursive: true, force: true });
-        continue;
-      }
-      await wait(50);
-    }
-  }
-  try {
-    return await body();
-  } finally {
-    await rm(lockDir, { recursive: true, force: true });
-  }
-}
+export { withTaskLock } from "./task-lock.js";

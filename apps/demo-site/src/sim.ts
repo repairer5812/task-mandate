@@ -1,4 +1,4 @@
-import { issuePersonAttestation } from "@task-mandate/core";
+import { clientAddressKey, issuePersonAttestation } from "@task-mandate/core";
 import type { MandateEnv } from "@task-mandate/node";
 import type { Hono } from "hono";
 import { readBodyWithin } from "./body-limit.js";
@@ -35,11 +35,6 @@ export function memorySimBudget(): SimBudget {
       return count <= max;
     },
   };
-}
-
-function clientIp(header: string | undefined): string {
-  if (header === undefined || header === "") return "unknown";
-  return header;
 }
 
 async function presenterBypass(code: string | undefined, header: string | null): Promise<boolean> {
@@ -105,13 +100,13 @@ export function mountSim(app: Hono<MandateEnv>, opts: { origin: string; now: () 
     const text = utteranceOf(parsed.value);
     if (text === undefined) return c.json({ error: "bad-request" }, 400);
     const now = opts.now();
-    const picked = await pick(text, clientIp(c.req.header("cf-connecting-ip")), c.req.header("x-presenter-code") ?? null, now);
+    const picked = await pick(text, clientAddressKey(c.req.header("cf-connecting-ip")), c.req.header("x-presenter-code") ?? null, now);
     const found = picked.fields.service ? findCivilService(picked.fields.service) : undefined;
     return c.json({ source: picked.source, service: picked.fields.service, title: found?.title ?? null, durationSec: picked.fields.durationSec, maxActions: picked.fields.maxActions });
   });
 
   app.post("/sim/attest", async (c) => {
-    if (!(await attestLimiter.hit(clientIp(c.req.header("cf-connecting-ip")), opts.now()))) {
+    if (!(await attestLimiter.hit(clientAddressKey(c.req.header("cf-connecting-ip")), opts.now()))) {
       return c.json({ error: "rate-limited" }, 429);
     }
     const parsed = await readLimitedJson(c.req.raw);

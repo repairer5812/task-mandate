@@ -34,7 +34,22 @@ function originOf(raw: string): string {
 
 async function issueApply(input: { idp: IdpFile; origin: string; principal: KeyPair; agent: KeyPair; personId: string; now: Date; durationSec: number; resource: string }): Promise<string> {
   const personAttestation = await attestFor(input.idp, { personId: input.personId, audience: input.origin, principalPublicKey: input.principal.pub, durationSec: 2 * 24 * 3600, now: input.now });
-  return issueMandate({ principalKey: input.principal.priv, agentPublicKey: input.agent.pub, audience: input.origin, task: { type: "apply", resource: input.resource }, limits: { maxActions: 1 }, durationSec: input.durationSec, now: input.now, personAttestation });
+  // The deployed desk takes profile v1 only.
+  const taskEnd = new Date((Math.floor(input.now.getTime() / 1000) + input.durationSec) * 1000);
+  return issueMandate({
+    profile: "v1",
+    principalKey: input.principal.priv,
+    agentPublicKey: input.agent.pub,
+    audience: input.origin,
+    task: { type: "apply", resource: input.resource },
+    limits: { maxActions: 1 },
+    taskId: crypto.randomUUID(),
+    taskBegin: input.now,
+    taskEnd,
+    durationSec: input.durationSec,
+    now: input.now,
+    personAttestation,
+  });
 }
 
 async function readResult(response: Response): Promise<Expected> {

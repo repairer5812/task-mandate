@@ -2,14 +2,14 @@
 
 PostgreSQL `Store` and `OnlineStoreV1` adapter for `task-mandate`. Pass a `pg.Pool`. This package does not import `pg`.
 
-Experimental research implementation (0.3). Not for production.
+Experimental research implementation (0.4). Not for production.
 
 [Test with an AI agent](https://github.com/repairer5812/task-mandate/tree/main/examples/agent-sandbox) using the public mock API.
 
 ## Install
 
 ```bash
-npm i @task-mandate/store-pg @task-mandate/core pg
+npm i --ignore-scripts @task-mandate/store-pg @task-mandate/core pg
 ```
 
 ## Schema
@@ -38,7 +38,7 @@ await store.claimNonce("nonce-1", 60);
 - `listAuditPublicKeys` keeps public keys from before and after rotation
 - `setKeyActive`, `setWritesOpen`, `setOutage`, `seedSeats`, `cleanup`
 
-`cleanup(nowSec, skewSec)` removes expired online nonces, chunks, and person rows. Tasks, the revoke journal, and the audit log stay in place.
+`cleanup(nowSec, skewSec)` removes expired online nonces, chunks, and person rows, and aborts pending receipts whose task end plus `skewSec` has passed. Tasks, the revoke journal, and the audit log stay in place. `maxNonces` (default 50000) caps the stored nonce rows, and expired rows count until `cleanup` deletes them. `maxNoncesPerTask` caps the live nonces of one task. `setKeyActive` changes only a key id that a stored task uses. `listAuditPublicKeys` records carry `retiredAtTreeSize` for a retired key. [docs/INTEGRATION.md](https://github.com/repairer5812/task-mandate/blob/main/docs/INTEGRATION.md#pilot-on-postgresql) has the defaults and the 0.4.0 schema changes.
 
 ```ts
 const online = createPgOnlineStore(pool, {

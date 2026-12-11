@@ -179,4 +179,18 @@ describe.skipIf(!PG_URL)("postgres online audit", () => {
     expect(await count(pair.left, pair.schema, "tm_online_journal")).toBe(journalBefore);
     expect(await count(pair.left, pair.schema, "tm_online_audit_log")).toBe(auditBefore);
   });
+
+  it("signs the right head for a database written before 0.4.0 stored the tree size", async () => {
+    const { pair, left } = await world();
+    await register(left, "upgrade-a", 5);
+    await register(left, "upgrade-b", 5);
+    const before = await left.readTreeHead(meta);
+    if (!before.ok) throw new Error(before.code);
+    await pair.left.query(`UPDATE "${pair.schema}"."tm_online_meta" SET audit_tree_size = 0, audit_root_hash = '47DEQpj8HBSa-_TImW-5JCeuQeRkm5NMpJWZG3hSuFU' WHERE id = 1`);
+    const after = await left.readTreeHead(meta);
+    if (!after.ok) throw new Error(after.code);
+    expect(after.value.treeHead.treeSize).toBe(before.value.treeHead.treeSize);
+    expect(after.value.treeHead.rootHash).toBe(before.value.treeHead.rootHash);
+    expect(after.value.treeHead.treeSize).toBe(await count(pair.left, pair.schema, "tm_online_audit_log"));
+  });
 });

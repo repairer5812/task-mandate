@@ -27,7 +27,10 @@ async function main() {
   if (!attestationResponse.ok || typeof attestation !== "string") {
     throw new Error(`Mock attestation failed, HTTP ${attestationResponse.status}`);
   }
-  const mandate = await issueMandate({ principalKey: principal.privateKey, agentPublicKey: agent.publicKey, audience: origin, task: { type: "apply", resource: service }, limits: { maxActions }, durationSec, personAttestation: attestation });
+  // The sandbox takes profile v1 only: a mandate with limits names its task id, task begin, and task end.
+  const now = new Date();
+  const taskEnd = new Date((Math.floor(now.getTime() / 1000) + durationSec) * 1000);
+  const mandate = await issueMandate({ profile: "v1", principalKey: principal.privateKey, agentPublicKey: agent.publicKey, audience: origin, task: { type: "apply", resource: service }, limits: { maxActions }, taskId: crypto.randomUUID(), taskBegin: now, taskEnd, durationSec, now, personAttestation: attestation });
   const apply = () => mandatedFetch(new URL(endpoints.apply, origin), { method: "POST", headers, body: JSON.stringify({ service }), signal: AbortSignal.timeout(10_000) }, { mandate, agentKey: agent.privateKey });
 
   const first = await apply();

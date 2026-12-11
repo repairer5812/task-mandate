@@ -16,15 +16,16 @@ export interface PilotCtx {
   origin?: string;
   authorityId?: string;
   maxNonces: number;
+  maxNoncesPerTask: number;
   /** Verified copy of `online_audit_log.leaf_hash` in leaf order. Rebuilt when count or the last hash disagrees. */
   leafHashes?: string[];
 }
 
-function ensureReceiptColumn(db: DatabaseSync): void {
-  const table = db.prepare("SELECT 1 AS ok FROM sqlite_master WHERE type = 'table' AND name = 'online_audit_log'").get() as { ok: number } | undefined;
-  if (!table) return;
-  const columns = db.prepare("PRAGMA table_info(online_audit_log)").all() as Array<{ name: string }>;
-  if (!columns.some((column) => column.name === "receipt_id")) db.exec("ALTER TABLE online_audit_log ADD COLUMN receipt_id TEXT");
+function ensureColumn(db: DatabaseSync, table: string, column: string, ddl: string): void {
+  const exists = db.prepare("SELECT 1 AS ok FROM sqlite_master WHERE type = 'table' AND name = ?").get(table) as { ok: number } | undefined;
+  if (!exists) return;
+  const columns = db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;
+  if (!columns.some((item) => item.name === column)) db.exec(ddl);
 }
 
 export function openDatabase(filename: string): DatabaseSync {
@@ -32,9 +33,12 @@ export function openDatabase(filename: string): DatabaseSync {
   db.exec("PRAGMA journal_mode = WAL");
   db.exec("PRAGMA busy_timeout = 5000");
   db.exec("PRAGMA foreign_keys = ON");
-  ensureReceiptColumn(db);
   const schema = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../model/schema-v1.sql"), "utf8");
   db.exec(schema);
+  ensureColumn(db, "online_audit_log", "receipt_id", "ALTER TABLE online_audit_log ADD COLUMN receipt_id TEXT");
+  ensureColumn(db, "online_nonces", "task_key", "ALTER TABLE online_nonces ADD COLUMN task_key TEXT");
+  ensureColumn(db, "online_audit_keys", "retired_at_tree_size", "ALTER TABLE online_audit_keys ADD COLUMN retired_at_tree_size INTEGER");
+  db.exec("CREATE INDEX IF NOT EXISTS idx_online_nonces_task ON online_nonces (task_key, expires_at)");
   return db;
 }
 

@@ -80,25 +80,10 @@ h2{font-size:clamp(17px, 1.15vw, 22px);font-weight:700;color:var(--ink-2);margin
 <section class="feed-col" aria-labelledby="h-feed"><h2 id="h-feed">접수증</h2><ol class="feed" id="log-list" aria-live="polite"></ol></section>
 <p class="sign">고려대학교 SW AI 융합정보대학원, (주) 알파코 최경찬</p>
 </main>
-<script>
+<script type="module">
+import { REASON_MAP } from "/sim/constants.js";
+
 (() => {
-  "use strict";
-
-  const REASON_MAP = new Map([
-    ["NO_MANDATE", "위임장이 없습니다"],
-    ["TASK_NOT_ALLOWED", "맡긴 일이 아닙니다"],
-    ["LIMIT_EXCEEDED", "맡긴 횟수를 다 썼습니다"],
-    ["KEY_MISMATCH", "위임받은 에이전트가 아닙니다"],
-    ["EXPIRED", "위임 기간이 끝났습니다"],
-    ["SUPERSEDED", "같은 사람이 다른 에이전트에게 다시 맡겼습니다"],
-    ["PERSON_REQUIRED", "본인 확인이 없습니다"],
-    ["too-large", "요청이 너무 큽니다"],
-    ["bad-request", "요청 형식이 잘못되었습니다"],
-    ["not-found", "신청할 수 있는 민원이 아닙니다"],
-    ["rate-limited", "요청이 너무 잦습니다"],
-    ["REVOKED", "본인이 즉시 철회한 위임장입니다"]
-  ]);
-
   const MOCK_SERVICES = [
     { id: "basic-pension", title: "기초연금 신청(모의)" },
     { id: "resident-copy", title: "주민등록표 등본 발급(모의)" },
@@ -287,8 +272,9 @@ h2{font-size:clamp(17px, 1.15vw, 22px);font-weight:700;color:var(--ink-2);margin
     renderLog(data.entries, true);
   }
 
+  // A hidden tab does not poll. It polls once when it is shown again.
   async function poll() {
-    if (pollBusy) return;
+    if (pollBusy || document.hidden) return;
     pollBusy = true;
     try {
       const tasks = [loadLog()];
@@ -320,6 +306,7 @@ h2{font-size:clamp(17px, 1.15vw, 22px);font-weight:700;color:var(--ink-2);margin
   } else {
     poll();
     window.setInterval(poll, 2000);
+    document.addEventListener("visibilitychange", poll);
   }
 })();
 </script>

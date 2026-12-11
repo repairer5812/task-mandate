@@ -1,7 +1,7 @@
 import { type OnlineReceipt, type OnlineResult, onlineFail, type ReceiptInput } from "@task-mandate/core";
 import { keysActive } from "./access.js";
 import { appendAuditEntry } from "./audit.js";
-import { loadTaskByKey, nowSec, num, one, type PilotCtx, rowToReceipt, run, type TaskRow, text, tx, writesAvailable } from "./db.js";
+import { loadTaskByKey, many, nowSec, num, one, type PilotCtx, rowToReceipt, run, type TaskRow, text, tx, writesAvailable } from "./db.js";
 
 function loadReceipt(ctx: PilotCtx, receiptId: string): { row: Record<string, unknown>; taskRef: string } | undefined {
   const row = one(ctx.db, "SELECT r.*, t.task_ref FROM online_receipts r JOIN online_tasks t ON t.task_key = r.task_key WHERE r.receipt_id = ?", receiptId);
@@ -84,6 +84,22 @@ export function commitReservation(ctx: PilotCtx, input: ReceiptInput): OnlineRes
     if (!after) return onlineFail("STATUS_UNAVAILABLE");
     return finish(rowToReceipt(after.row, after.taskRef));
   });
+}
+
+/** Abort pending receipts whose task window has ended. A chunk that expired on its own is left pending. */
+export function abortEndedPending(ctx: PilotCtx, now: number, skew: number, batch: number): void {
+  const due = many(ctx.db, "SELECT r.receipt_id FROM online_receipts r JOIN online_tasks t ON t.task_key = r.task_key WHERE r.status = 'pending' AND t.tend + ? <= ? ORDER BY r.receipt_id LIMIT ?", skew, now, batch);
+  for (const item of due) {
+    const receiptId = text(item.receipt_id);
+    tx(ctx.db, () => {
+      const loaded = loadReceipt(ctx, receiptId);
+      if (!loaded || text(loaded.row.status) !== "pending") return;
+      const taskKey = text(loaded.row.task_key);
+      const task = loadTaskByKey(ctx.db, taskKey);
+      if (!task || now < task.bound.tend + skew) return;
+      abortPending(ctx, rowToReceipt(loaded.row, loaded.taskRef), taskKey, task, now);
+    });
+  }
 }
 
 export function releaseReservation(ctx: PilotCtx, input: ReceiptInput): OnlineResult<OnlineReceipt> {

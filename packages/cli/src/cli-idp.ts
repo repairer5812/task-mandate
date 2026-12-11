@@ -1,5 +1,5 @@
 import { issuePersonAttestation } from "@task-mandate/core";
-import { writeResult, writeSecret } from "./cli-basic.js";
+import { assertAbsent, writeResult, writeSecret } from "./cli-basic.js";
 import { type Flags, readJson, readJwk, requireDuration, USAGE } from "./cli-shared.js";
 import { requireOrigin } from "./task-record.js";
 
@@ -26,14 +26,15 @@ async function readIdp(file: string): Promise<IdpFile> {
 }
 
 /** Write a new issuer key for person attestations. */
-export async function idpKeygen(out: string | undefined): Promise<void> {
+export async function idpKeygen(out: string | undefined, force = false): Promise<void> {
   if (!out) throw new Error(`--out is required.\n${USAGE}`);
+  if (!force) await assertAbsent(out);
   const pair = (await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"])) as CryptoKeyPair;
   const jwk = await crypto.subtle.exportKey("jwk", pair.privateKey);
   const secretBytes = new Uint8Array(32);
   crypto.getRandomValues(secretBytes);
   const file: IdpFile = { iss: DEFAULT_ISSUER, secret: Buffer.from(secretBytes).toString("base64url"), jwk };
-  await writeSecret(out, `${JSON.stringify(file, null, 2)}\n`);
+  await writeSecret(out, `${JSON.stringify(file, null, 2)}\n`, !force);
   process.stderr.write(`${out}\n`);
 }
 

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>과업 위임장</title>
-<meta name="description" content="npm 0.3.0의 v0과 v1(urn:task-mandate:v1)은 오프라인 위임장 검증입니다. v1은 한도와 파라미터 검사를 강제합니다. 파일럿 철회와 감사 로그는 hono와 store-pg에 있습니다. 이 사이트의 /sim과 /civil은 그 화면을 시험합니다.">
+<meta name="description" content="npm 0.4.0의 v0과 v1(urn:task-mandate:v1)은 오프라인 위임장 검증입니다. v1은 한도와 파라미터 검사를 강제합니다. 파일럿 철회와 감사 로그는 hono와 store-pg에 있습니다. 이 사이트의 /sim과 /civil은 그 화면을 시험합니다.">
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#8b1538">
 <link rel="icon" href="/favicon.ico" sizes="48x48">
@@ -33,7 +33,7 @@
     <div class="wrap">
       <div>
         <h1>AI 에이전트에게 <em>비밀번호 대신</em> 위임장을 건넵니다</h1>
-        <p class="lede">위임장에는 맡긴 일 하나, 기간, 횟수가 적혀 있습니다. 웹사이트는 매 요청의 서명과 범위를 직접 확인합니다. npm 0.3.0의 v0과 엄격 프로파일 v1(urn:task-mandate:v1)은 오프라인 위임장 검증입니다. 파일럿 철회와 감사 로그는 hono와 store-pg에 있습니다. 이 사이트의 /sim에서는 즉시 철회(REVOKED), 브라우저 머클 증명과 위변조 탐지를, /civil에서는 라이브 STH 모니터를 시험할 수 있습니다.</p>
+        <p class="lede">위임장에는 맡긴 일 하나, 기간, 횟수가 적혀 있습니다. 웹사이트는 매 요청의 서명과 범위를 직접 확인합니다. npm 0.4.0의 v0과 엄격 프로파일 v1(urn:task-mandate:v1)은 오프라인 위임장 검증입니다. 파일럿 철회와 감사 로그는 hono와 store-pg에 있습니다. 이 사이트의 /sim에서는 즉시 철회(REVOKED), 브라우저 머클 증명과 위변조 탐지를, /civil에서는 라이브 STH 모니터를 시험할 수 있습니다.</p>
         <figure class="intro">
           <div class="intro-frame">
             <video id="intro-sim" controls autoplay loop playsinline preload="auto" poster="/media/intro-sim-poster.jpg" width="1920" height="1080">
@@ -214,7 +214,7 @@
         <li class="step">
           <span class="num">STEP 03</span>
           <h3>즉시 철회와 동시성 제어</h3>
-          <p>npm 0.3.0의 v0과 v1은 위임장에 적힌 횟수와 범위를 오프라인으로 확인하며, v1은 한도 귀속(<code>LIMITS_UNBOUND</code>)과 파라미터 검사(<code>PARAMS_UNCHECKED</code>)를 강제합니다. 파일럿은 사이트가 예약을 확정할 때 철회를 반영합니다. 이 사이트의 /sim에서는 소유자가 위임장을 지금 바로 철회하면 다음 신청이 REVOKED로 거절됩니다.</p>
+          <p>npm 0.4.0의 v0과 v1은 위임장에 적힌 횟수와 범위를 오프라인으로 확인하며, v1은 한도 귀속(<code>LIMITS_UNBOUND</code>)과 파라미터 검사(<code>PARAMS_UNCHECKED</code>)를 강제합니다. 파일럿은 사이트가 예약을 확정할 때 철회를 반영합니다. 이 사이트의 /sim에서는 소유자가 위임장을 지금 바로 철회하면 다음 신청이 REVOKED로 거절됩니다.</p>
         </li>
         <li class="step">
           <span class="num">STEP 04</span>
@@ -223,22 +223,22 @@
         </li>
       </ol>
 
-      <h3 class="sub" id="profile-diff-title">npm 0.3.0 검증(v0, v1)과 이 사이트의 시연</h3>
-      <p class="copy">npm 0.3.0의 v0과 엄격 프로파일 v1(<code>urn:task-mandate:v1</code>)은 발급자에게 묻지 않고 위임장 서명과 범위를 확인합니다. v1은 <code>limits</code>가 있으면 과업 식별자와 종료 시각(<code>tid</code>, <code>tend</code>)을 요구하고 <code>task.params</code> 검사를 빠뜨리면 거절합니다. 파일럿은 @task-mandate/hono와 @task-mandate/store-pg가 사이트 데이터베이스에 철회와 감사 로그를 남깁니다.</p>
+      <h3 class="sub" id="profile-diff-title">npm 0.4.0 검증(v0, v1)과 이 사이트의 시연</h3>
+      <p class="copy">npm 0.4.0의 v0과 엄격 프로파일 v1(<code>urn:task-mandate:v1</code>)은 발급자에게 묻지 않고 위임장 서명과 범위를 확인합니다. v1은 <code>limits</code>가 있으면 과업 식별자와 종료 시각(<code>tid</code>, <code>tend</code>)을 요구하고 <code>task.params</code> 검사를 빠뜨리면 거절합니다. 파일럿은 @task-mandate/hono와 @task-mandate/store-pg가 사이트 데이터베이스에 철회와 감사 로그를 남깁니다. 이 사이트의 모의 민원 창구는 v1 위임장만 받습니다.</p>
       <table aria-labelledby="profile-diff-title">
         <thead>
           <tr>
             <th scope="col">비교 항목</th>
-            <th scope="col">npm 0.3.0 (v0, v1)</th>
+            <th scope="col">npm 0.4.0 (v0, v1)</th>
             <th scope="col">이 사이트 /sim, /civil</th>
           </tr>
         </thead>
         <tbody>
-          <tr><th scope="row">검증 방식</th><td data-label="npm 0.3.0 (v0, v1)">발급자 조회 없이 위임장 서명과 로컬 횟수를 확인. v1은 한도 귀속과 params 검사를 강제</td><td class="mandated" data-label="이 사이트 /sim, /civil">같은 서명 검증 위에 접수와 철회를 감사 로그에 남김</td></tr>
-          <tr><th scope="row">중간 변조 차단</th><td data-label="npm 0.3.0 (v0, v1)">위임장 서명, 사람 증명, RFC 9421과 본문 해시 검증. v1은 task.params와 프로파일 일치 확인</td><td class="mandated" data-label="이 사이트 /sim, /civil">/sim이 브라우저에서 머클 포함 증명을 확인하고, 본문을 바꾸면 검증이 실패함</td></tr>
-          <tr><th scope="row">철회 반영</th><td data-label="npm 0.3.0 (v0, v1)">적힌 기간이 끝나면 더 이상 받지 않음</td><td class="mandated" data-label="이 사이트 /sim, /civil">/sim에서 지금 바로 철회하면 REVOKED로 즉시 거절</td></tr>
-          <tr><th scope="row">사후 감사</th><td data-label="npm 0.3.0 (v0, v1)">거절 사유 코드를 반환 (v1은 LIMITS_UNBOUND, PARAMS_UNCHECKED, PROFILE_MISMATCH 포함)</td><td class="mandated" data-label="이 사이트 /sim, /civil">/civil 라이브 STH 모니터, /sim 서명 영수증과 머클 증명</td></tr>
-          <tr><th scope="row">적합한 업무</th><td data-label="npm 0.3.0 (v0, v1)">짧은 기간의 오프라인 호출 제한 (엄격 검증이 필요하면 v1 선택)</td><td class="mandated" data-label="이 사이트 /sim, /civil">시연용 즉시 철회와 감사 확인. 실제 민원은 접수하지 않음</td></tr>
+          <tr><th scope="row">검증 방식</th><td data-label="npm 0.4.0 (v0, v1)">발급자 조회 없이 위임장 서명과 로컬 횟수를 확인. v1은 한도 귀속과 params 검사를 강제</td><td class="mandated" data-label="이 사이트 /sim, /civil">같은 서명 검증 위에 접수와 철회를 감사 로그에 남김</td></tr>
+          <tr><th scope="row">중간 변조 차단</th><td data-label="npm 0.4.0 (v0, v1)">위임장 서명, 사람 증명, RFC 9421과 본문 해시 검증. v1은 task.params와 프로파일 일치 확인</td><td class="mandated" data-label="이 사이트 /sim, /civil">/sim이 브라우저에서 머클 포함 증명을 확인하고, 본문을 바꾸면 검증이 실패함</td></tr>
+          <tr><th scope="row">철회 반영</th><td data-label="npm 0.4.0 (v0, v1)">적힌 기간이 끝나면 더 이상 받지 않음</td><td class="mandated" data-label="이 사이트 /sim, /civil">/sim에서 지금 바로 철회하면 REVOKED로 즉시 거절</td></tr>
+          <tr><th scope="row">사후 감사</th><td data-label="npm 0.4.0 (v0, v1)">거절 사유 코드를 반환 (v1은 LIMITS_UNBOUND, PARAMS_UNCHECKED, RESOURCE_UNCHECKED, PROFILE_MISMATCH 포함)</td><td class="mandated" data-label="이 사이트 /sim, /civil">/civil 라이브 STH 모니터, /sim 서명 영수증과 머클 증명</td></tr>
+          <tr><th scope="row">적합한 업무</th><td data-label="npm 0.4.0 (v0, v1)">짧은 기간의 오프라인 호출 제한 (엄격 검증이 필요하면 v1 선택)</td><td class="mandated" data-label="이 사이트 /sim, /civil">시연용 즉시 철회와 감사 확인. 실제 민원은 접수하지 않음</td></tr>
         </tbody>
       </table>
     </div>
@@ -259,7 +259,7 @@
       <div>
         <pre><code>npm i @task-mandate/core @task-mandate/agent @task-mandate/hono @task-mandate/store-pg</code></pre>
         <ul class="pkg" aria-label="공개 패키지 목록">
-          <li><b>@task-mandate/core</b><span>위임장 발급과 오프라인 검증 (npm 0.3.0, v0/v1, WebCrypto)</span></li>
+          <li><b>@task-mandate/core</b><span>위임장 발급과 오프라인 검증 (npm 0.4.0, v0/v1, WebCrypto)</span></li>
           <li><b>@task-mandate/agent</b><span>요청 서명, mandatedFetch, 짧은 청크 갱신기</span></li>
           <li><b>@task-mandate/hono</b><span>taskMandate, taskMandateOnline 미들웨어</span></li>
           <li><b>@task-mandate/store-pg</b><span>PostgreSQL 저장소와 파일럿 감사 로그. pg는 따로 설치합니다.</span></li>
@@ -273,7 +273,7 @@
           <li><a href="https://github.com/repairer5812/task-mandate/blob/main/examples/agent-sandbox/README.ko.md">AI 에이전트 샌드박스 가이드</a></li>
         </ul>
         <p class="small">예약 시험 경로도 있습니다. 남은 자리는 <a href="/slots">/slots</a>에서 보고, 예약은 위임장을 붙여 <span class="mono">POST /reserve</span>로 보냅니다. 자리는 첫 예약 후 한 시간이 지나면 처음 상태로 돌아갑니다.</p>
-        <p class="small">실험용 연구 구현입니다. npm에 올라간 패키지 버전은 0.3.0입니다. v0과 엄격 프로파일 v1은 오프라인 검증입니다. 파일럿의 철회와 감사 로그는 hono와 store-pg에 있습니다. /sim과 /civil 화면은 이 사이트에만 있습니다. 실제 서비스용이 아닙니다.</p>
+        <p class="small">실험용 연구 구현입니다. npm에 올라간 패키지 버전은 0.4.0입니다. v0과 엄격 프로파일 v1은 오프라인 검증입니다. 파일럿의 철회와 감사 로그는 hono와 store-pg에 있습니다. /sim과 /civil 화면은 이 사이트에만 있습니다. 실제 서비스용이 아닙니다.</p>
       </div>
     </div>
   </section>

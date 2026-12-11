@@ -116,7 +116,14 @@ function resolveMeta(ctx: PilotCtx, meta?: AuditMeta): { origin: string; authori
   return { origin: meta?.origin ?? ctx.origin ?? (row ? text(row.origin) : ""), authorityId: meta?.authorityId ?? ctx.authorityId ?? (row ? text(row.authority_id) : "") };
 }
 
+// Another process on the same database may have rotated the audit key. A retired key signs nothing new.
+function assertOwnKeyActive(ctx: PilotCtx): void {
+  const own = one(ctx.db, "SELECT active FROM online_audit_keys WHERE key_id = ?", ctx.audit.keyId);
+  if (own && num(own.active) !== 1) throw new Error("audit signing key is retired");
+}
+
 function signHeadSync(ctx: PilotCtx, treeSize: number, rootHash: string, meta: { origin: string; authorityId: string }): SignedTreeHead {
+  assertOwnKeyActive(ctx);
   const head = { version: 1 as const, origin: meta.origin, authorityId: meta.authorityId, treeSize, rootHash, at: nowSec(ctx) };
   return { ...head, keyId: ctx.audit.keyId, signature: ctx.audit.signText(auditSthSignInput(head)) };
 }
@@ -131,6 +138,7 @@ function rowToEntry(row: Record<string, unknown>): SignedAuditEntry {
 
 /** Append a signed audit leaf inside the caller's active SQLite transaction. */
 export function appendAuditEntry(ctx: PilotCtx, input: Omit<AuditEntryBody, "version" | "leafIndex" | "taskSeq" | "prevTaskHash">): SignedAuditEntry {
+  assertOwnKeyActive(ctx);
   const nextRow = one(ctx.db, "SELECT COALESCE(MAX(leaf_index), -1) + 1 AS next_idx FROM online_audit_log");
   const leafIndex = nextRow ? num(nextRow.next_idx) : 0;
   const prevRow = one(ctx.db, "SELECT task_seq, leaf_hash FROM online_audit_log WHERE task_ref = ? ORDER BY task_seq DESC LIMIT 1", input.taskRef);

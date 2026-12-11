@@ -1,8 +1,9 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { type LeasePlan, nextRenewal, normalizePublicJwk, type Task } from "@task-mandate/core";
+import { decodeMandateUnverified, type LeasePlan, nextRenewal, normalizePublicJwk, type Task } from "@task-mandate/core";
+import { CLAIM } from "@task-mandate/core/internal";
 import { issueChunk, mandateWindow } from "./chunk.js";
-import { type Flags, readJwk, readMaxActions, requireDuration, USAGE } from "./cli-shared.js";
+import { assertPlain, type Flags, readJwk, readMaxActions, readProfile, requireDuration, USAGE } from "./cli-shared.js";
 import { createTask, taskHome } from "./task-files.js";
 import { requireOrigin, type TaskRecord } from "./task-record.js";
 
@@ -17,6 +18,9 @@ export async function createDelegation(values: Flags, home: string): Promise<Cre
   const site = values.site;
   const taskType = values.task;
   if (!principalFile || !agentFile || !site || !taskType) throw new Error(USAGE);
+  assertPlain("--task", taskType);
+  assertPlain("--resource", values.resource);
+  const profile = readProfile(values.profile);
   const audience = requireOrigin(site);
   const forSec = requireDuration("--for", values.for);
   const chunkSec = requireDuration("--chunk", values.chunk ?? "10m");
@@ -42,11 +46,14 @@ export async function createDelegation(values: Flags, home: string): Promise<Cre
     end: plan.end.toISOString(),
     chunkSec,
     outPath: values.out ? path.resolve(values.out) : path.join(path.resolve(home), taskId, "mandate.txt"),
+    ...(profile === "v1" ? { profile } : {}),
     ...(personAttestationPath ? { personAttestationPath } : {}),
   };
-  const token = await issueChunk({ principalKey, agentPublicKey, record: drafted, nbf: step.nbf, exp: step.exp, now, taskBegin: plan.start, ...(personAttestation ? { personAttestation } : {}) });
+  const token = await issueChunk({ principalKey, agentPublicKey, record: drafted, nbf: step.nbf, exp: step.exp, now, taskBegin: plan.start, profile, ...(personAttestation ? { personAttestation } : {}) });
   const window = mandateWindow(token);
-  const record: TaskRecord = { ...drafted, current: { nbf: window.nbf.toISOString(), exp: window.exp.toISOString() } };
+  const subject = decodeMandateUnverified(token)?.payload[CLAIM.sub];
+  if (typeof subject !== "string" || subject === "") throw new Error("could not read the issued mandate");
+  const record: TaskRecord = { ...drafted, subject, current: { nbf: window.nbf.toISOString(), exp: window.exp.toISOString() } };
   await createTask(home, record, { principal: principalKey, agent: agentPublicKey }, token);
   return { taskId, outPath: record.outPath };
 }

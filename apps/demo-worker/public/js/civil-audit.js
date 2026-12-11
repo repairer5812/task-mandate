@@ -7,8 +7,9 @@ function boot() {
   let prevHead = null;
   let busy = false;
 
+  // A hidden tab does not poll. It polls once when it is shown again.
   async function tick() {
-    if (busy) return;
+    if (busy || document.hidden) return;
     busy = true;
     try {
       const res = await fetch("/civil/audit/head", { cache: "no-store", signal: AbortSignal.timeout(4000) });
@@ -40,6 +41,7 @@ function boot() {
 
   tick();
   window.setInterval(tick, 2000);
+  document.addEventListener("visibilitychange", tick);
 }
 
 boot();

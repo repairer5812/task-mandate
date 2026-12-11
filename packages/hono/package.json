@@ -1,6 +1,6 @@
 {
   "name": "@task-mandate/hono",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Hono verification middleware (taskMandate, taskMandateOnline) for task-mandate.",
   "license": "Apache-2.0",
   "type": "module",
@@ -9,8 +9,8 @@
   "exports": { ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" } },
   "scripts": { "build": "tsc -p tsconfig.build.json" },
   "dependencies": { "@task-mandate/core": "workspace:*" },
-  "peerDependencies": { "hono": ">=4.13.21 <5" },
-  "devDependencies": { "hono": "4.13.21" },
+  "peerDependencies": { "hono": ">=4.13.21 <6" },
+  "devDependencies": { "hono": "5.0.1" },
   "homepage": "https://github.com/repairer5812/task-mandate#readme",
   "bugs": { "url": "https://github.com/repairer5812/task-mandate/issues" },
   "publishConfig": { "access": "public" },

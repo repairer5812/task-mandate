@@ -181,6 +181,7 @@ export async function verifySignedTreeHead(head: SignedTreeHead, publicKeyJwk: A
 
 /** Verify per-task sequence numbers, previous hashes, and Ed25519 signatures. */
 export async function verifyTaskAuditChain(entries: readonly SignedAuditEntry[], publicKeyJwk: AuditPublicKeyInput, expected: { origin: string; authorityId: string; taskRef: string }): Promise<boolean> {
+  if (entries.length === 0) return false;
   let prevHash = await taskAuditGenesisHash(expected.origin, expected.authorityId, expected.taskRef);
   for (let index = 0; index < entries.length; index += 1) {
     const entry = entries[index];

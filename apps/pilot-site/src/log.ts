@@ -1,4 +1,5 @@
 import type { Context } from "hono";
+import { matchedRoutes } from "hono/route";
 
 const requestIds = new WeakMap<Request, string>();
 
@@ -23,6 +24,16 @@ export function logPath(url: string): string {
   return new URL(url).pathname;
 }
 
+/** Registered route pattern. The catch-all logger is not the path that reached `onLog`. */
+export function routePattern(c: Context): string {
+  const routes = matchedRoutes(c);
+  for (let index = routes.length - 1; index >= 0; index -= 1) {
+    const path = routes[index]?.path;
+    if (path && path !== "*") return path;
+  }
+  return logPath(c.req.url);
+}
+
 export async function logEntry(c: Context, requestId: string): Promise<PilotLogEntry> {
   let loggedId = requestId;
   let code: string | undefined;
@@ -36,5 +47,5 @@ export async function logEntry(c: Context, requestId: string): Promise<PilotLogE
       // The body is not JSON.
     }
   }
-  return { requestId: loggedId, method: c.req.method, path: logPath(c.req.url), status: c.res.status, ...(code !== undefined ? { code } : {}) };
+  return { requestId: loggedId, method: c.req.method, path: routePattern(c), status: c.res.status, ...(code !== undefined ? { code } : {}) };
 }

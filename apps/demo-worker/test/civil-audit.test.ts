@@ -5,6 +5,7 @@ import { CIVIL_REVOKE_DOMAIN, type CivilAuditProof, civilTaskRef } from "@task-m
 import { signRequest } from "@task-mandate/node";
 import { beforeEach, describe, expect, it } from "vitest";
 import worker from "../src/index";
+import { applyMandate } from "./helpers";
 
 const ORIGIN = "http://127.0.0.1:8787";
 
@@ -67,7 +68,7 @@ describe("civil audit & instant revocation", () => {
   it("issues verifiable apply proof, revokes via principal signature, refunds action, and keeps alarm null", async () => {
     const principal = await ed25519();
     const agent = await ed25519();
-    const mandate = await issueMandate({ principalKey: principal.priv, agentPublicKey: agent.pub, audience: ORIGIN, task: { type: "apply", resource: "basic-pension" }, limits: { maxActions: 2 }, durationSec: 600 });
+    const mandate = await applyMandate(principal, agent, { maxActions: 2 });
 
     const head0 = (await (await call(`${ORIGIN}/civil/audit/head`)).json()) as { treeHead: SignedTreeHead; publicKey: JsonWebKey };
     expect(head0.treeHead.treeSize).toBe(0);
@@ -94,7 +95,7 @@ describe("civil audit & instant revocation", () => {
     expect(await verifyReceiptProof(revokeBody.audit, revokeBody.audit.publicKey)).toBe(true);
 
     const claims = readClaims(mandate);
-    expect(revokeBody.taskRef).toBe(await civilTaskRef(ORIGIN, claims.sub, claims.jti));
+    expect(revokeBody.taskRef).toBe(await civilTaskRef(ORIGIN, claims.sub, claims.tid ?? claims.jti));
     expect(await verifyTaskAuditChain([applyBody.audit.entry, revokeBody.audit.entry], revokeBody.audit.publicKey, { origin: ORIGIN, authorityId: "demo-civil", taskRef: revokeBody.taskRef })).toBe(true);
 
     const consRes = await call(`${ORIGIN}/civil/audit/consistency?from=0&to=2`);
@@ -126,7 +127,7 @@ describe("civil audit & instant revocation", () => {
     const principal = await ed25519();
     const agent = await ed25519();
     const attacker = await ed25519();
-    const mandate = await issueMandate({ principalKey: principal.priv, agentPublicKey: agent.pub, audience: ORIGIN, task: { type: "apply", resource: "basic-pension" }, limits: { maxActions: 1 }, durationSec: 600 });
+    const mandate = await applyMandate(principal, agent);
     const now = Math.floor(Date.now() / 1000);
 
     const byAgent = await call(`${ORIGIN}/civil/revoke`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ mandate, signature: await signRevoke(mandate, agent.priv, now), at: now }) });
@@ -166,7 +167,7 @@ describe("civil audit & instant revocation", () => {
   it("handles duplicate revoke idempotently, serializes concurrent revoke+apply, and clears on reset", async () => {
     const principal = await ed25519();
     const agent = await ed25519();
-    const mandate = await issueMandate({ principalKey: principal.priv, agentPublicKey: agent.pub, audience: ORIGIN, task: { type: "apply", resource: "basic-pension" }, limits: { maxActions: 2 }, durationSec: 600 });
+    const mandate = await applyMandate(principal, agent, { maxActions: 2 });
     const now = Math.floor(Date.now() / 1000);
     const sig = await signRevoke(mandate, principal.priv, now);
 
@@ -178,7 +179,7 @@ describe("civil audit & instant revocation", () => {
     expect(await verifyReceiptProof(second.audit, second.audit.publicKey)).toBe(true);
 
     // Concurrent race test on a fresh mandate
-    const raceMandate = await issueMandate({ principalKey: principal.priv, agentPublicKey: agent.pub, audience: ORIGIN, task: { type: "apply", resource: "resident-copy" }, limits: { maxActions: 1 }, durationSec: 600 });
+    const raceMandate = await applyMandate(principal, agent, { service: "resident-copy" });
     const raceSig = await signRevoke(raceMandate, principal.priv, now);
     const [raceApply, raceRevoke] = await Promise.all([signedApply(raceMandate, agent.priv, "resident-copy"), call(`${ORIGIN}/civil/revoke`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ mandate: raceMandate, signature: raceSig, at: now }) })]);
     expect(raceRevoke.status).toBe(200);

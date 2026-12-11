@@ -1,4 +1,5 @@
 import { canonicalJson, verifyAuditConsistency, verifyReceiptProof, verifySignedTreeHead } from "/js/task-mandate.js";
+import { REASON_MAP } from "./constants.js";
 
 const REVOKE_DOMAIN = "task-mandate-demo-revoke-v1\n";
 
@@ -129,7 +130,7 @@ export async function signRevocation(mandate, principalPrivJwk, origin) {
   }
   if (!res.ok || !body?.audit) {
     const reason = body && typeof body.error === "string" ? body.error : String(res.status);
-    throw new Error(`철회 요청이 거절되었습니다 (${reason})`);
+    throw new Error(`철회 요청이 거절되었습니다 (${REASON_MAP.get(reason) || reason})`);
   }
   await inspect(body.audit);
   return body;

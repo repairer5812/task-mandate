@@ -16,7 +16,7 @@ export function mountAudit(app: Hono, runtime: PilotRuntime): void {
     if (blocked) return blocked;
     const res = runtime.store.readTreeHead(meta);
     if (!res.ok) return pilotError(c, res.code);
-    return c.json({ ...res.value, auditPublicKeys: runtime.store.auditPublicKeys() });
+    return c.json({ ...res.value, auditPublicKeys: runtime.store.auditPublicKeys(), auditKeys: runtime.store.auditKeys() });
   });
 
   app.get("/pilot/v1/audit/consistency", async (c) => {

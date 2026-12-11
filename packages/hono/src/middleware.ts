@@ -18,7 +18,7 @@ export interface MandateEnv {
   Variables: { mandate: AllowedMandate };
 }
 
-/** Challenge is 401, deny is 403, and a rate limit is 429. Refunds the action when the handler throws or returns a non-2xx status. */
+/** Challenge is 401, deny is 403, and a rate limit is 429. Refunds the action when the handler throws or returns 4xx or 5xx. A 3xx is a completed action. */
 export function taskMandate(config: MandateMiddlewareConfig): (route?: RoutePolicy) => MiddlewareHandler<MandateEnv> {
   assertVerifierConfig(config);
   const store = (config as { store?: Store }).store;
@@ -40,7 +40,8 @@ export function taskMandate(config: MandateMiddlewareConfig): (route?: RoutePoli
         await decision.refund();
         throw error;
       }
-      if (c.res.status < 200 || c.res.status >= 300) await decision.refund();
+      // Hono may turn a handler error into an onError response, even a redirect. c.error marks that case.
+      if (c.error !== undefined || c.res.status < 200 || c.res.status >= 400) await decision.refund();
     };
     return handler;
   };

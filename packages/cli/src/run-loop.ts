@@ -1,7 +1,8 @@
 import { readFile } from "node:fs/promises";
 import { Renewer, type TickResult } from "@task-mandate/agent";
 import { issueChunk, mandateWindow } from "./chunk.js";
-import { isStopped, loadTask, saveIssued, withTaskLock } from "./task-files.js";
+import { assertAttestationFits, recoverSubject } from "./person-guard.js";
+import { isStopped, loadTask, removePrincipalKey, saveIssued, withTaskLock } from "./task-files.js";
 import { type TaskRecord, TICK_MS, toPlan } from "./task-record.js";
 
 function missing(error: unknown): boolean {
@@ -52,14 +53,23 @@ export async function runLoop(options: { home: string; taskId: string; now?: () 
     now,
     initial: await resumeFrom(loaded.record),
     issue: async ({ nbf, exp }) => {
+      const principalKey = loaded.principalKey;
+      if (!principalKey) throw new Error("principal key is missing");
       const personAttestation = await readPersonAttestation(loaded.record.personAttestationPath);
-      const mandate = await issueChunk({ principalKey: loaded.principalKey, agentPublicKey: loaded.agentPublicKey, record: loaded.record, nbf, exp, now: now(), taskEnd: plan.end, taskBegin: plan.start, ...(personAttestation ? { personAttestation } : {}) });
+      if (personAttestation) {
+        // A task created by 0.3.0 has no recorded subject. Recover it from the last chunk this key signed,
+        // and keep it in task.json from then on.
+        const subject = loaded.record.subject ?? (await recoverSubject(loaded.record.outPath, principalKey, options.taskId));
+        assertAttestationFits(personAttestation, loaded.record.site, principalKey, subject);
+        loaded.record.subject = subject;
+      }
+      const mandate = await issueChunk({ principalKey, agentPublicKey: loaded.agentPublicKey, record: loaded.record, nbf, exp, now: now(), taskEnd: plan.end, taskBegin: plan.start, ...(loaded.record.profile !== undefined ? { profile: loaded.record.profile } : {}), ...(personAttestation ? { personAttestation } : {}) });
       if (await isStopped(options.home, options.taskId)) handle.renewer?.stop();
       return mandate;
     },
     write: async (mandate) => {
       const window = mandateWindow(mandate);
-      await saveIssued(options.home, options.taskId, window, loaded.record.outPath, `${mandate.trim()}\n`);
+      await saveIssued(options.home, options.taskId, window, loaded.record.outPath, `${mandate.trim()}\n`, loaded.record.subject);
     },
   });
   handle.renewer = renewer;
@@ -74,7 +84,10 @@ export async function runLoop(options: { home: string; taskId: string; now?: () 
     });
     options.onTick?.(last);
     ticks += 1;
-    if (last === "stopped" || last === "finished") return last;
+    if (last === "stopped" || last === "finished") {
+      await removePrincipalKey(options.home, options.taskId);
+      return last;
+    }
     if (options.maxTicks !== undefined && ticks >= options.maxTicks) return last;
     await wait(intervalMs);
   }

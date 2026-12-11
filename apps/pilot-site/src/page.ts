@@ -7,6 +7,27 @@ const marks = ["state-stop", "state-revoked", "state-confirmed", "state-unknown"
 let shownConfirmed = 0;
 let pinnedKeys = null;
 let lastTreeHead = null;
+// Retirement points only grow: once a key is retired at a tree size, a later response cannot lift it.
+// A response's points are kept only after that response verifies, so a rejected response changes nothing.
+const retiredAt = {};
+function mergedRetired(body) {
+  const merged = { ...retiredAt };
+  for (const key of Array.isArray(body.auditKeys) ? body.auditKeys : []) {
+    if (!key || key.status !== "retired" || !Number.isSafeInteger(key.retiredAtTreeSize)) continue;
+    const known = merged[key.keyId];
+    merged[key.keyId] = known === undefined ? key.retiredAtTreeSize : Math.min(known, key.retiredAtTreeSize);
+  }
+  return merged;
+}
+// Lower a retirement point only. Two lookups that finish in any order leave the smallest point.
+function keepRetired(retired) {
+  for (const [keyId, limit] of Object.entries(retired)) retiredAt[keyId] = Math.min(retiredAt[keyId] ?? limit, limit);
+}
+function retiredUse(retired, keyId, position, isHead) {
+  const limit = retired[keyId];
+  if (limit === undefined) return false;
+  return isHead ? position > limit : position >= limit;
+}
 const SUSPECT = "감사 키 변경 또는 트리 축소 의심";
 function mark(id, on) {
   document.querySelector("#" + id).classList.toggle("on", on);
@@ -137,9 +158,10 @@ async function verifySth(head, keys) {
 function confirmedText(count, treeSize, maxSteps) {
   return "감사 증명 확인됨 (" + count + "건 서명, 트리 " + treeSize + "건, 증명 최대 " + maxSteps + "단계)";
 }
-async function verifyBundle(body, keys) {
-  if (!body.treeHead || !Array.isArray(body.audit) || !Array.isArray(body.proofs)) return "감사 증명 불일치";
+async function verifyBundle(body, keys, retired) {
+  if (!body.treeHead || !Array.isArray(body.audit) || !Array.isArray(body.proofs) || body.audit.length === 0) return "감사 증명 불일치";
   if (!(await verifySth(body.treeHead, keys))) return "감사 증명 불일치";
+  if (retiredUse(retired, body.treeHead.keyId, body.treeHead.treeSize, true)) return "감사 증명 불일치";
   const enc = new TextEncoder();
   let prev = await sha256b64u(enc.encode("task-mandate-audit-task-genesis-v1\\n" + canonical({ authorityId: body.treeHead.authorityId, origin: body.treeHead.origin, taskRef: body.taskRef })));
   let maxSteps = 0;
@@ -148,6 +170,7 @@ async function verifyBundle(body, keys) {
     const proof = body.proofs[i];
     const found = findKey(keys, entry.keyId);
     if (!proof || !found || entry.body.taskSeq !== i + 1 || entry.body.prevTaskHash !== prev) return "감사 증명 불일치";
+    if (retiredUse(retired, entry.keyId, entry.body.leafIndex, false)) return "감사 증명 불일치";
     const pre = enc.encode("task-mandate-audit-v1\\n" + canonical(entry.body));
     const leafBuf = new Uint8Array(1 + pre.length);
     leafBuf[0] = 0;
@@ -191,13 +214,35 @@ async function checkGrowth(body) {
     return SUSPECT;
   }
 }
+function agrees(body) {
+  const ref = document.querySelector("#taskRef").value.trim();
+  const origin = location.origin;
+  if (body.taskRef !== ref || !body.treeHead || body.treeHead.origin !== origin) return false;
+  if (!Array.isArray(body.audit) || body.audit.length === 0) return false;
+  const signed = new Set();
+  let revoked = false;
+  for (const entry of body.audit) {
+    const item = entry && entry.body;
+    if (!item || item.origin !== origin || item.taskRef !== ref) return false;
+    if (item.event === "task.revoked") revoked = true;
+    if (item.event === "reservation.confirmed" && item.receiptId) signed.add(item.receiptId);
+  }
+  if ((body.status === "revoked") !== revoked) return false;
+  const confirmed = (body.receipts || []).filter((item) => item && item.status === "confirmed");
+  if (confirmed.length !== signed.size) return false;
+  for (const item of confirmed) if (!signed.has(item.receiptId)) return false;
+  return true;
+}
 async function verifyLookup(body) {
   if (!body || !body.treeHead || !Array.isArray(body.audit) || !Array.isArray(body.proofs)) return "감사 증명 불일치";
+  if (!agrees(body)) return "감사 증명 불일치";
   if (!pinnedKeys) {
     const keys = await materialize(presentedJwks(body));
     if (keys.length === 0) return "감사 증명 불일치";
-    const text = await verifyBundle(body, keys);
+    const retired = mergedRetired(body);
+    const text = await verifyBundle(body, keys, retired);
     if (!okText(text)) return text;
+    keepRetired(retired);
     pinnedKeys = keys;
     lastTreeHead = body.treeHead;
     return text;
@@ -205,9 +250,12 @@ async function verifyLookup(body) {
   if (await keysChanged(body)) return SUSPECT;
   const growth = await checkGrowth(body);
   if (growth) return growth;
-  const text = await verifyBundle(body, pinnedKeys);
+  const retired = mergedRetired(body);
+  const text = await verifyBundle(body, pinnedKeys, retired);
   if (!okText(text)) return text;
-  lastTreeHead = body.treeHead;
+  keepRetired(retired);
+  // A lookup that finishes late must not move the pinned head back to a smaller tree.
+  if (!lastTreeHead || body.treeHead.treeSize >= lastTreeHead.treeSize) lastTreeHead = body.treeHead;
   return text;
 }
 function paintReceipts(body) {

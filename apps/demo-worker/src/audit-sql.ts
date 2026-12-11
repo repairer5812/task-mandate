@@ -23,6 +23,11 @@ CREATE TABLE IF NOT EXISTS civil_audit_log (
   entry_json TEXT NOT NULL,
   UNIQUE(task_ref, task_seq)
 );
+CREATE TABLE IF NOT EXISTS civil_audit_root (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  tree_size INTEGER NOT NULL,
+  root_hash TEXT NOT NULL
+);
 `;
 
 interface AuditKey {
@@ -39,14 +44,30 @@ export function clearAuditTables(sql: Sql): void {
   sql.exec("DELETE FROM civil_revocations");
   sql.exec("DELETE FROM civil_audit_log");
   sql.exec("DELETE FROM civil_audit_key");
+  sql.exec("DELETE FROM civil_audit_root");
 }
 
 export function isCivilRevoked(sql: Sql, taskRef: string): boolean {
   return one(sql, "SELECT task_ref FROM civil_revocations WHERE task_ref = ?", taskRef) !== undefined;
 }
 
+// leaf_index is 0..n-1 with no gaps, so the largest index gives the size with one row read. COUNT(*) reads every row.
 function leafCount(sql: Sql): number {
-  return num(one(sql, "SELECT COUNT(*) AS n FROM civil_audit_log")?.n ?? 0);
+  const top = one(sql, "SELECT MAX(leaf_index) AS m FROM civil_audit_log")?.m;
+  return top === null || top === undefined ? 0 : num(top) + 1;
+}
+
+// The root only changes when a leaf is added. Keep it per size so a head poll does not hash the whole log again.
+function saveRoot(sql: Sql, size: number, root: string): void {
+  sql.exec("INSERT INTO civil_audit_root (id, tree_size, root_hash) VALUES (1, ?, ?) ON CONFLICT(id) DO UPDATE SET tree_size = excluded.tree_size, root_hash = excluded.root_hash", size, root);
+}
+
+async function rootAt(sql: Sql, size: number): Promise<string> {
+  const row = one(sql, "SELECT tree_size, root_hash FROM civil_audit_root WHERE id = 1");
+  if (row && num(row.tree_size) === size) return String(row.root_hash);
+  const root = await merkleRoot(leafHashes(sql, size));
+  saveRoot(sql, size, root);
+  return root;
 }
 
 function leafHashes(sql: Sql, size: number): string[] {
@@ -78,6 +99,7 @@ async function prove(sql: Sql, origin: string, entry: SignedAuditEntry, atSec: n
   const leaves = leafHashes(sql, leafCount(sql));
   const treeSize = leaves.length;
   const [rootHash, path] = await Promise.all([merkleRoot(leaves), buildInclusionProof(leaves, entry.body.leafIndex, treeSize)]);
+  saveRoot(sql, treeSize, rootHash);
   const treeHead = await signTreeHead({ version: 1, origin, authorityId: CIVIL_AUTHORITY_ID, treeSize, rootHash, at: atSec }, key.priv);
   return { entry, inclusion: { leafIndex: entry.body.leafIndex, treeSize, path }, treeHead, publicKey: key.pub };
 }
@@ -115,8 +137,8 @@ export async function revokeCivilTask(sql: Sql, origin: string, input: { taskRef
 
 export async function readCivilAuditHead(sql: Sql, origin: string, atSec: number): Promise<CivilAuditHead> {
   const key = await ensureAuditKey(sql);
-  const leaves = leafHashes(sql, leafCount(sql));
-  const treeHead = await signTreeHead({ version: 1, origin, authorityId: CIVIL_AUTHORITY_ID, treeSize: leaves.length, rootHash: await merkleRoot(leaves), at: atSec }, key.priv);
+  const treeSize = leafCount(sql);
+  const treeHead = await signTreeHead({ version: 1, origin, authorityId: CIVIL_AUTHORITY_ID, treeSize, rootHash: await rootAt(sql, treeSize), at: atSec }, key.priv);
   return { treeHead, publicKey: key.pub };
 }
 

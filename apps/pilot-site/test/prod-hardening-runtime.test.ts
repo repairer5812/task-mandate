@@ -5,7 +5,7 @@ import { createPilotApp } from "../src/app.js";
 import type { PilotLogEntry } from "../src/log.js";
 import { ownerPage } from "../src/page.js";
 import { DEFAULT_RATE_LIMIT, memoryRateLimiter } from "../src/rate-limit.js";
-import { openPilotStore, restorePilotFile } from "../src/store/online-store.js";
+import { type OpenPilotStoreOptions, openPilotStore, restorePilotFile } from "../src/store/online-store.js";
 import { AUTHORITY, createWorld, ed25519, HANDLER_SECRET, NOW, PERSON_SECRET, reservationJson, SESSION_SECRET, SITE, taskRefOf } from "./fixture.js";
 import { appOn, confirmed, countRows, installDocument, startOwnerClient } from "./prod-hardening-helpers.js";
 
@@ -44,9 +44,9 @@ describe("rate limit before cryptography", () => {
     const narrow = appOn(world, { rateLimiter: memoryRateLimiter({ limit: 5, windowSec: 60, maxKeys: 1 }) });
     const firstIp = await narrow.request(`${SITE}/pilot/v1/audit/head`, { headers: { "cf-connecting-ip": "203.0.113.10" } });
     expect(firstIp.status).toBe(200);
+    // 0.4.0: a full key map sends a new key to the shared overflow bucket. It is no longer refused outright.
     const secondIp = await narrow.request(`${SITE}/pilot/v1/audit/consistency?from=0`, { headers: { "cf-connecting-ip": "203.0.113.11" } });
-    expect(secondIp.status).toBe(429);
-    expect(await secondIp.json()).toMatchObject({ code: "RATE_LIMITED" });
+    expect(secondIp.status).toBe(200);
 
     const fresh = await createWorld();
     try {
@@ -126,11 +126,12 @@ describe("receipt index, leaf cache, and nonce cap", () => {
   });
 
   it("refuses a new nonce at maxNonces and lets app.cleanup free an expired batch", async () => {
-    const world = await createWorld({ maxActions: 5, seats: 4 });
+    const world = await createWorld({ maxActions: 5, seats: 8 });
     const filename = world.filename;
     world.close();
-    const store = openPilotStore(filename, { now: world.now, clockSkewSec: 30, auditKey: world.auditKey.priv, origin: SITE, authorityId: AUTHORITY, maxNonces: 2 });
-    store.seedSeats("room-3", "S1", 4);
+    // 0.4.0: one task cannot fill the site cap, so two tasks fill it here. `maxNoncesPerTask` must stay below `maxNonces`.
+    const store = openPilotStore(filename, { now: world.now, clockSkewSec: 30, auditKey: world.auditKey.priv, origin: SITE, authorityId: AUTHORITY, maxNonces: 4, maxNoncesPerTask: 3 } as OpenPilotStoreOptions);
+    store.seedSeats("room-3", "S1", 8);
     const app = createPilotApp({ origin: SITE, authorityId: AUTHORITY, store, handlerSecret: HANDLER_SECRET, sessionSecret: SESSION_SECRET, allowTestAuth: true, auditKey: world.auditKey.priv, personIssuers: world.config.personIssuers, now: world.now, clockSkewSec: 30 });
     try {
       const token = await world.issue({ jti: "nonce-cap", taskId: "nonce-task" });
@@ -138,12 +139,18 @@ describe("receipt index, leaf cache, and nonce cap", () => {
       const taskRef = await taskRefOf(created);
       expect((await app.request(`${SITE}/pilot/v1/tasks/${taskRef}/chunks`, { method: "POST", headers: { authorization: `Bearer ${world.session}`, origin: SITE, "content-type": "application/json" }, body: JSON.stringify({ mandate: token }) })).status).toBe(204);
       const admit = async (operationId: string) => app.request(await world.sign(token, reservationJson(operationId)));
+      const otherToken = await world.issue({ jti: "nonce-cap-b", taskId: "nonce-task-b" });
+      const otherRef = await taskRefOf(await app.request(`${SITE}/pilot/v1/tasks`, { method: "POST", headers: { authorization: `Bearer ${world.session}`, origin: SITE, "content-type": "application/json" }, body: JSON.stringify({ consent: true, mandate: otherToken }) }));
+      expect((await app.request(`${SITE}/pilot/v1/tasks/${otherRef}/chunks`, { method: "POST", headers: { authorization: `Bearer ${world.session}`, origin: SITE, "content-type": "application/json" }, body: JSON.stringify({ mandate: otherToken }) })).status).toBe(204);
+      const admitOther = async (operationId: string) => app.request(await world.sign(otherToken, reservationJson(operationId)));
       expect((await admit("nonce-1")).status).toBe(200);
       expect((await admit("nonce-2")).status).toBe(200);
+      expect((await admitOther("nonce-b1")).status).toBe(200);
+      expect((await admitOther("nonce-b2")).status).toBe(200);
       const blocked = await admit("nonce-3");
       expect(blocked.status).toBe(503);
       expect(await blocked.json()).toMatchObject({ code: "STATUS_UNAVAILABLE" });
-      expect(countRows(filename, "SELECT COUNT(*) AS n FROM online_nonces")).toBe(2);
+      expect(countRows(filename, "SELECT COUNT(*) AS n FROM online_nonces")).toBe(4);
 
       world.setNow(new Date(NOW.getTime() + 601_000));
       app.cleanup();
@@ -197,8 +204,10 @@ describe("CSP, structured logs, and the pinned owner page", () => {
       const leak = "query-secret-value";
       const missing = await app.request(`${SITE}/pilot/v1/tasks/missing-task?leak=${leak}&session=${SESSION_SECRET}&handler=${HANDLER_SECRET}`, { headers: { authorization: `Bearer ${world.session}` } });
       const body = (await missing.json()) as { request_id: string; code: string };
-      const entry = logs.find((item) => item.path === "/pilot/v1/tasks/missing-task");
-      expect(entry).toMatchObject({ requestId: body.request_id, method: "GET", path: "/pilot/v1/tasks/missing-task", status: missing.status, code: body.code });
+      // 0.4.0: the log carries the route pattern, not the concrete path.
+      const entry = logs.find((item) => item.path === "/pilot/v1/tasks/:taskRef");
+      expect(entry).toMatchObject({ requestId: body.request_id, method: "GET", path: "/pilot/v1/tasks/:taskRef", status: missing.status, code: body.code });
+      expect(JSON.stringify(logs)).not.toContain("missing-task");
       expect(entry?.path.includes("?")).toBe(false);
       const serialized = JSON.stringify(logs);
       expect(serialized).not.toContain(leak);

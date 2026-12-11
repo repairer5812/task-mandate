@@ -12,8 +12,9 @@ export const SITE = "https://pilot.example";
 export const AUTHORITY = "auth-pilot";
 export const IDP = "https://idp.example";
 export const NOW = new Date("2026-12-01T00:00:00Z");
-export const SESSION_SECRET = "synthetic-pilot-session";
-export const HANDLER_SECRET = "synthetic-pilot-handler";
+// 32 characters or more: 0.4.0 treats a shorter secret as CONFIG_INVALID.
+export const SESSION_SECRET = "synthetic-pilot-session-secret-value";
+export const HANDLER_SECRET = "synthetic-pilot-handler-secret-value";
 export const AUTH_SECRET = SESSION_SECRET;
 export const PERSON_SECRET = "synthetic-person-binding";
 const TASK_END = new Date(NOW.getTime() + 86_400_000);

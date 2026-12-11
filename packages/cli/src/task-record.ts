@@ -15,6 +15,10 @@ export interface TaskRecord {
   outPath: string;
   current?: { nbf: string; exp: string };
   personAttestationPath?: string;
+  /** Absent means v0. A v1 task keeps the profile so a renewed chunk stays v1. */
+  profile?: "v0" | "v1";
+  /** `sub` of the first chunk. Renewal compares a reread person attestation to it. */
+  subject?: string;
 }
 
 export type TaskPhase = "running" | "stopped" | "finished";
@@ -100,6 +104,16 @@ export function parseTaskRecord(value: unknown): TaskRecord {
     if (typeof value.personAttestationPath !== "string" || value.personAttestationPath === "") throw new Error("task state is invalid");
     personAttestationPath = value.personAttestationPath;
   }
+  let profile: "v0" | "v1" | undefined;
+  if (value.profile !== undefined) {
+    if (value.profile !== "v0" && value.profile !== "v1") throw new Error("task state is invalid");
+    profile = value.profile;
+  }
+  let subject: string | undefined;
+  if (value.subject !== undefined) {
+    if (typeof value.subject !== "string" || value.subject === "") throw new Error("task state is invalid");
+    subject = value.subject;
+  }
   let current: { nbf: string; exp: string } | undefined;
   if (value.current !== undefined) {
     if (!isRecord(value.current) || typeof value.current.nbf !== "string" || typeof value.current.exp !== "string") {
@@ -110,5 +124,18 @@ export function parseTaskRecord(value: unknown): TaskRecord {
     }
     current = { nbf: value.current.nbf, exp: value.current.exp };
   }
-  return { taskId, site, task: typeof task.resource === "string" ? { type: task.type, resource: task.resource } : { type: task.type }, start, end, chunkSec, outPath, ...(maxActions !== undefined ? { maxActions } : {}), ...(current ? { current } : {}), ...(personAttestationPath ? { personAttestationPath } : {}) };
+  return {
+    taskId,
+    site,
+    task: typeof task.resource === "string" ? { type: task.type, resource: task.resource } : { type: task.type },
+    start,
+    end,
+    chunkSec,
+    outPath,
+    ...(maxActions !== undefined ? { maxActions } : {}),
+    ...(current ? { current } : {}),
+    ...(personAttestationPath ? { personAttestationPath } : {}),
+    ...(profile !== undefined ? { profile } : {}),
+    ...(subject !== undefined ? { subject } : {}),
+  };
 }

@@ -29,11 +29,21 @@ export type OnlineRenewal = { state: "issued"; mandate: string } | { state: "loc
 /**
  * Sign the next chunk, then register it. A failed registration is not an issued chunk.
  * `stopped` is the local `tm stop` flag. It does not revoke the site task.
+ * Pass a function to have the flag read again after signing, so a stop during `sign` is not registered.
  */
-export async function registerOnlineRenewal(input: { plan: LeasePlan; current?: { nbf: Date; exp: Date }; stopped: boolean; now: Date; sign: (window: { nbf: Date; exp: Date }) => Promise<string>; register: (mandate: string) => Promise<{ ok: true } | { ok: false; code: string }> }): Promise<OnlineRenewal> {
-  const step = nextRenewal(input.plan, input.now, input.current, input.stopped);
+export async function registerOnlineRenewal(input: {
+  plan: LeasePlan;
+  current?: { nbf: Date; exp: Date };
+  stopped: boolean | (() => boolean | Promise<boolean>);
+  now: Date;
+  sign: (window: { nbf: Date; exp: Date }) => Promise<string>;
+  register: (mandate: string) => Promise<{ ok: true } | { ok: false; code: string }>;
+}): Promise<OnlineRenewal> {
+  const isStopped = async (): Promise<boolean> => (typeof input.stopped === "function" ? (await input.stopped()) === true : input.stopped);
+  const step = nextRenewal(input.plan, input.now, input.current, await isStopped());
   if (!step.issue) return { state: step.reason === "stopped" ? "local-stop" : step.reason };
   const mandate = await input.sign({ nbf: step.nbf, exp: step.exp });
+  if (await isStopped()) return { state: "local-stop" };
   const registered = await input.register(mandate);
   if (!registered.ok) return { state: "rejected", code: registered.code };
   return { state: "issued", mandate };

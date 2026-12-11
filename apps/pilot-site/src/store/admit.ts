@@ -51,8 +51,10 @@ export function admit(ctx: PilotCtx, input: AdmitInput): OnlineResult<OnlineRece
     pruneExpiredNonces(ctx, now);
     const nonceRow = one(ctx.db, "SELECT expires_at FROM online_nonces WHERE nonce = ?", input.nonce);
     if (nonceRow && num(nonceRow.expires_at) > now) return onlineFail("REPLAY");
+    const taskLive = one(ctx.db, "SELECT COUNT(*) AS n FROM online_nonces WHERE task_key = ? AND expires_at > ?", key, now);
+    if ((taskLive ? num(taskLive.n) : 0) >= ctx.maxNoncesPerTask) return onlineFail("LIMIT_EXCEEDED");
     if (nonceTableFull(ctx, now, nonceRow !== undefined)) return onlineFail("STATUS_UNAVAILABLE");
-    ctx.db.prepare("INSERT INTO online_nonces (nonce, expires_at) VALUES (?, ?) ON CONFLICT(nonce) DO UPDATE SET expires_at = excluded.expires_at").run(input.nonce, now + Math.max(input.nonceTtlSec, 1));
+    ctx.db.prepare("INSERT INTO online_nonces (nonce, expires_at, task_key) VALUES (?, ?, ?) ON CONFLICT(nonce) DO UPDATE SET expires_at = excluded.expires_at, task_key = excluded.task_key").run(input.nonce, now + Math.max(input.nonceTtlSec, 1), key);
 
     const existing = one(ctx.db, "SELECT * FROM online_receipts WHERE task_key = ? AND operation_id = ?", key, input.operationId);
     if (existing) {
@@ -60,6 +62,9 @@ export function admit(ctx: PilotCtx, input: AdmitInput): OnlineResult<OnlineRece
       const receipt = rowToReceipt(existing, task.taskRef);
       return { ok: true as const, httpStatus: receiptStatus(receipt.status), value: receipt };
     }
+
+    const attempts = one(ctx.db, "SELECT COUNT(*) AS n FROM online_receipts WHERE task_key = ?", key);
+    if ((attempts ? num(attempts.n) : 0) >= task.bound.maxActions * 8) return onlineFail("LIMIT_EXCEEDED");
 
     const budget = one(ctx.db, "SELECT pending, confirmed FROM online_budget WHERE task_key = ?", key);
     const pending = budget ? num(budget.pending) : 0;

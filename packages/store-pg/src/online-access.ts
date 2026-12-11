@@ -19,7 +19,7 @@ export function manageAllowed(actor: OnlineActor, task: TaskRow | undefined): Re
 export async function keysActive(ctx: OnlineCtx, client: PgClientLike, bound: OnlineBound): Promise<boolean> {
   const ids = onlineKeyIds(bound);
   for (const id of [ids.principal, ids.agent, ids.binding]) {
-    const row = await one(client, `SELECT active FROM ${ctx.tables.keys} WHERE key_id = $1`, [keyId(ctx, id)]);
+    const row = await one(client, `SELECT active FROM ${ctx.tables.keys} WHERE key_id = $1 FOR SHARE`, [keyId(ctx, id)]);
     if (row?.active !== true) return false;
   }
   return true;

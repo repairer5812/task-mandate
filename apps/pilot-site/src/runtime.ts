@@ -12,8 +12,10 @@ export interface PilotRuntime extends ManagementAuth {
   rateLimitKey: (c: Context) => string;
 }
 
-/** Rate limit before signature checks, body reads, and store writes. */
+/** Rate limit before signature checks, body reads, and store writes. Owner and issuer sessions are not charged to the address key. */
 export async function rateBlocked(c: Context, runtime: PilotRuntime): Promise<Response | undefined> {
+  const actor = await currentActor(c, runtime);
+  if (actor && actor.kind !== "agent") return undefined;
   const allowed = await runtime.rateLimiter.hit(runtime.rateLimitKey(c), runtime.now());
   if (!allowed) return pilotError(c, "RATE_LIMITED");
   return undefined;

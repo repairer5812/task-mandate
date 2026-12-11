@@ -1,5 +1,21 @@
-import { type AuditEntryBody, buildConsistencyProof, buildInclusionProof, canonicalJson, decodeMandateUnverified, merkleRoot, normalizePublicJwk, type SignedAuditEntry, type SignedReceiptProof, type SignedTreeHead, signAuditEntry, signTreeHead, taskAuditGenesisHash, thumbprint } from "@task-mandate/core";
-import { ED25519, isRecord, normalizePrivateJwk, verifyEd25519 } from "@task-mandate/core/internal";
+import {
+  type AuditEntryBody,
+  buildConsistencyProof,
+  buildInclusionProof,
+  canonicalJson,
+  decodeMandateUnverified,
+  merkleRoot,
+  normalizePublicJwk,
+  type PersonIssuer,
+  type SignedAuditEntry,
+  type SignedReceiptProof,
+  type SignedTreeHead,
+  signAuditEntry,
+  signTreeHead,
+  taskAuditGenesisHash,
+  thumbprint,
+} from "@task-mandate/core";
+import { ED25519, isRecord, normalizePrivateJwk, verifyEd25519, verifyPersonAttestation } from "@task-mandate/core/internal";
 
 export const CIVIL_AUTHORITY_ID = "demo-civil";
 export const CIVIL_REVOKE_DOMAIN = "task-mandate-demo-revoke-v1\n";
@@ -60,7 +76,15 @@ async function signatureOk(key: CryptoKey, message: string, signature: string): 
   }
 }
 
-export async function verifySignedCivilRevoke(input: { origin: string; mandate: string; at: number; signature: string; nowSec: number }): Promise<{ ok: true; principal: string; subject: string; taskId: string; taskRef: string } | { ok: false; error: string }> {
+export async function verifySignedCivilRevoke(input: {
+  origin: string;
+  mandate: string;
+  at: number;
+  signature: string;
+  nowSec: number;
+  personIssuers?: readonly PersonIssuer[];
+  requirePerson?: boolean;
+}): Promise<{ ok: true; principal: string; subject: string; taskId: string; taskRef: string } | { ok: false; error: string }> {
   if (typeof input.mandate !== "string" || typeof input.signature !== "string" || !Number.isSafeInteger(input.at)) return fail("malformed");
   const decoded = decodeMandateUnverified(input.mandate);
   if (!decoded?.header || !decoded.payload) return fail("malformed");
@@ -82,7 +106,15 @@ export async function verifySignedCivilRevoke(input: { origin: string; mandate: 
   if (payload.iss !== expectedIss) return fail("issuer-mismatch");
   const subject = text(payload.sub);
   if (!subject) return fail("malformed");
-  if (payload.pa === undefined && subject !== payload.iss) return fail("malformed");
+  if (payload.pa === undefined) {
+    if (input.requirePerson === true) return fail("person-required");
+    if (subject !== payload.iss) return fail("malformed");
+  } else {
+    // sub names the task owner in taskRef. Accept it only when a trusted attestation binds it to the signing key.
+    if (typeof payload.pa !== "string" || typeof payload.exp !== "number") return fail("malformed");
+    const person = await verifyPersonAttestation(payload.pa, { origin: input.origin, nowSec: input.nowSec, clockSkewSec: 30, issuers: input.personIssuers ?? [], mandateIss: String(payload.iss), mandateSub: subject, mandateExp: payload.exp });
+    if (!person.ok) return fail("person-invalid");
+  }
   const taskId = text(payload.tid ?? payload.jti);
   if (!taskId) return fail("malformed");
   const segments = input.mandate.trim().split("~")[0]?.split(".") ?? [];

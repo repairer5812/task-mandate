@@ -103,8 +103,9 @@ export function revokeTask(ctx: OnlineCtx, input: RevokeTaskInput): Promise<Onli
     const generation = updated.rows[0] ? num(updated.rows[0].generation) : undefined;
     if (generation === undefined) return onlineFail("STATUS_UNAVAILABLE");
     await client.query(`INSERT INTO ${ctx.tables.journal} (task_key, generation, revoked_at) VALUES ($1, $2, $3)`, [task.taskKey, generation, revokedAt]);
-    await client.query(`UPDATE ${ctx.tables.meta} SET applied_seq = GREATEST(applied_seq, (SELECT COALESCE(MAX(seq), 0) FROM ${ctx.tables.journal})) WHERE id = 1`);
+    // Audit lock first, then the meta row: appendAuditEntry also updates meta, and commit takes them in this order.
     await appendAuditEntry(ctx, client, { taskRef: task.taskRef, event: "task.revoked", origin: task.bound.aud, authorityId: task.bound.authorityId, generation, at: revokedAt });
+    await client.query(`UPDATE ${ctx.tables.meta} SET applied_seq = GREATEST(applied_seq, (SELECT COALESCE(MAX(seq), 0) FROM ${ctx.tables.journal})) WHERE id = 1`);
     return pass(204, { taskRef: task.taskRef, generation, revokedAt, status: "revoked" as const });
   });
 }

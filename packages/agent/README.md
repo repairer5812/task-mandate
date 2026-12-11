@@ -2,14 +2,14 @@
 
 Agent-side HTTP message signing (`signRequest`, `mandatedFetch`) and chunk renewal runner (`Renewer`) for `task-mandate`. Runs in browsers, Cloudflare Workers, and Node.js without file or process APIs.
 
-Experimental research implementation (0.3). Not for production.
+Experimental research implementation (0.4). Not for production.
 
 [Test with an AI agent](https://github.com/repairer5812/task-mandate/tree/main/examples/agent-sandbox) using the public mock API.
 
 ## Install
 
 ```bash
-npm i @task-mandate/agent @task-mandate/core
+npm i --ignore-scripts @task-mandate/agent @task-mandate/core
 ```
 
 ## Example

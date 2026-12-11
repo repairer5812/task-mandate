@@ -22,6 +22,7 @@ interface RequestParts {
   method: string;
   headers: Headers;
   body?: ArrayBuffer;
+  signal: AbortSignal;
 }
 
 async function readCappedBody(req: Request, maxBodyBytes: number): Promise<ArrayBuffer> {
@@ -41,11 +42,12 @@ async function requestParts(req: Request, mandate: string, coverDigest: boolean,
   headers.delete(COMPONENT.contentDigest);
   const body = req.body ? (maxBodyBytes === undefined ? await req.clone().arrayBuffer() : await readCappedBody(req, maxBodyBytes)) : undefined;
   if (coverDigest && body) headers.set(COMPONENT.contentDigest, await contentDigest(body));
-  return { url: req.url, method: req.method, headers, body };
+  return { url: req.url, method: req.method, headers, body, signal: req.signal };
 }
 
 function buildRequest(parts: RequestParts): Request {
-  return new Request(parts.url, { method: parts.method, headers: parts.headers, body: parts.body });
+  // Keep the caller's abort signal. Never follow a redirect: it would carry the mandate and signature to another origin.
+  return new Request(parts.url, { method: parts.method, headers: parts.headers, body: parts.body, signal: parts.signal, redirect: "manual" });
 }
 
 /** Sign a request without checking the mandate. Use `mandatedFetch` to check and send. */

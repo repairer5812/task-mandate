@@ -24,7 +24,7 @@ export function parseReservationBody(bytes: Uint8Array): { ok: true; body: Reser
   const operationId = parsed[ONLINE_BODY.operationId];
   if (typeof facility !== "string" || facility === "" || typeof slot !== "string" || slot === "") return { ok: false, code: "REQUEST_INVALID" };
   if (typeof operationId !== "string" || operationId === "" || operationId.length > 128) return { ok: false, code: "REQUEST_INVALID" };
-  if (typeof seats !== "number" || !Number.isInteger(seats) || seats < 1) return { ok: false, code: "REQUEST_INVALID" };
+  if (typeof seats !== "number" || !Number.isSafeInteger(seats) || seats < 1 || seats > 1_000_000) return { ok: false, code: "REQUEST_INVALID" };
   return { ok: true, body: { facility, slot, seats, operationId } };
 }
 

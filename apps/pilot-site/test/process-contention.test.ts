@@ -13,8 +13,9 @@ interface ChildHandle {
   kill(): void;
 }
 
-function startChild(args: string[], stdin: "ignore" | "pipe"): ChildHandle {
-  const child: ChildProcess = spawn(process.execPath, ["--import", "tsx", script, ...args], { cwd: root, stdio: [stdin, "pipe", "pipe"] });
+function startChild(args: string[], stdin: "ignore" | "pipe", auditKey?: JsonWebKey): ChildHandle {
+  const env = auditKey ? { ...process.env, TM_TEST_AUDIT_KEY: JSON.stringify(auditKey) } : process.env;
+  const child: ChildProcess = spawn(process.execPath, ["--import", "tsx", script, ...args], { cwd: root, env, stdio: [stdin, "pipe", "pipe"] });
   const lines: string[] = [];
   let buffer = "";
   child.stdout?.on("data", (chunk: Buffer) => {
@@ -98,8 +99,8 @@ describe("separate process sqlite", () => {
       const right = await world.reserve(await world.sign(rightToken, reservationJson("proc-b")), new Headers({ "x-pilot-defer": HANDLER_SECRET }));
       const leftId = ((await left.json()) as { receiptId: string }).receiptId;
       const rightId = ((await right.json()) as { receiptId: string }).receiptId;
-      const first = startChild(["commit", world.filename, leftId], "pipe");
-      const second = startChild(["commit", world.filename, rightId], "pipe");
+      const first = startChild(["commit", world.filename, leftId], "pipe", world.auditKey.priv);
+      const second = startChild(["commit", world.filename, rightId], "pipe", world.auditKey.priv);
       children.push(first, second);
       const results = await Promise.all([first.exited, second.exited]);
       expect(results.map((item) => item.code)).toEqual([0, 0]);

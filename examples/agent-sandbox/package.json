@@ -1,1 +1,1 @@
-{ "name": "task-mandate-public-sandbox-example", "private": true, "type": "module", "engines": { "node": ">=22" }, "scripts": { "test": "node run.mjs" }, "dependencies": { "@task-mandate/agent": "0.3.0", "@task-mandate/core": "0.3.0" } }
+{ "name": "task-mandate-public-sandbox-example", "private": true, "type": "module", "engines": { "node": ">=22" }, "scripts": { "test": "node run.mjs" }, "dependencies": { "@task-mandate/agent": "0.4.0", "@task-mandate/core": "0.4.0" } }

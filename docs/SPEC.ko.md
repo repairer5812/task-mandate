@@ -26,7 +26,7 @@ Task Mandate를 사용하면 한 사람이 한 사이트의 과업 하나를 에
 
 ## 3. 위임장 형식
 
-`Agent-Mandate` 헤더에 컴팩트 형식의 SD-JWT VC를 넣어 보낸다. 이 프로필에서 그 값은 서명된 발급자 JWT 뒤에 `~`를 붙인 형태다. 모든 클레임은 발급자 JWT에 들어 있다. 검증기는 JWT를 검증한 뒤 페이로드를 그대로 쓴다. 공개 항목(disclosure)이나 SD-JWT 키 바인딩 JWT는 처리하지 않는다.
+`Agent-Mandate` 헤더에 컴팩트 형식의 SD-JWT VC를 넣어 보낸다. 이 프로필에서 그 값은 서명된 발급자 JWT 뒤에 `~`를 붙인 형태다. 모든 클레임은 발급자 JWT에 들어 있다. 검증기는 JWT를 검증한 뒤 페이로드를 그대로 쓴다. 공개 항목(disclosure)이나 SD-JWT 키 바인딩 JWT는 처리하지 않는다. 공개 항목이나 키 바인딩 JWT가 붙어 있거나, 페이로드의 어느 깊이에든 `_sd`, `_sd_alg`, `{"...": digest}` 꼴의 배열 원소가 있는 위임장은 `MANDATE_MALFORMED`다. 그렇지 않으면 공개 항목에 숨긴 클레임은 횟수 제한까지 포함해 조용히 무시된다.
 
 보호된 JOSE 헤더에는 `typ: "dc+sd-jwt"`, `alg: "EdDSA"`, 본인의 공개 `jwk`를 반드시 넣는다. 사이트는 이 키로 JWT를 검증한다. `iss` 값은 반드시 같은 키의 썸프린트와 일치한다.
 
@@ -107,6 +107,8 @@ Fetch의 `Request.body`가 null이 아니면 본문이 있는 요청으로 본�
 
 검증기는 서명 파싱, 서명의 경과 시간과 만료 검사, nonce 구문 검사를 `web-bot-auth`에 맡긴다. 이때 검증기의 시각, 허용하는 최대 경과 시간인 300초, `clockSkewSec`를 넘긴다. 태그, 필수 구성 요소, 서명 유효 기간의 300초 제한은 검증기가 직접 검사한다.
 
+`tag`, `keyid`, `created`, `expires` 규칙은 `draft-ietf-webbotauth-httpsig-protocol-01`(2026년 10월)과 같다. 이 초안은 서명자가 키 디렉터리를 가리키는 `Signature-Agent` 헤더도 보내도록 정한다. 이 프로필은 그 헤더를 요구하지 않는다. 에이전트 키가 위임장의 `cnf.jwk`에 있어서 검증기에 디렉터리가 필요 없기 때문이다. 호출자는 서명 전에 `Signature-Agent`를 넣을 수 있다. 그러면 `signRequest`가 그 헤더도 서명에 넣고 검증기는 요청을 받는다. IETF 127 작업반 회의록(2026년 11월)에는 저자들이 `tag` 매개변수를 정의된 서명 매개변수나 필수 헤더로 바꿀 계획이라고 적혀 있다. 다음 개정판이 나오면 그에 맞춘다. 그때까지는 고정한 `web-bot-auth` 버전 덕분에 기존 배포의 동작이 바뀌지 않는다.
+
 ## 6. 검증
 
 `verifyRequest(request, config, route, store, now?)`는 검증 결과를 담는 Promise를 반환한다. 위임장, 사람 보증서, nonce TTL의 시각 계산에는 `nowSec = floor(now.getTime() / 1000)`을 쓴다. `now`의 기본값은 현재 시각이다. 저장소 작업에 쓰는 시계는 8절에서 설명한다.
@@ -137,7 +139,7 @@ Fetch의 `Request.body`가 null이 아니면 본문이 있는 요청으로 본�
 | --- | --- | --- |
 | 1 | `Agent-Mandate` 헤더가 없다. 헤더 값이 비어 있으면 위임장 파싱으로 넘어간다. | `NO_MANDATE` |
 | 2 | 명시한 `Content-Length`가 `maxBodyBytes`를 초과하거나 값이 유효하지 않다. | `BODY_TOO_LARGE` |
-| 3 | 위임장 파싱, 크기, 헤더의 `typ`, 클레임 구조, 클레임 값, 시각 순서 중 하나라도 검사에 실패한다. 에이전트 JWK가 유효하지 않거나 필수인 `tbeg`가 없는 경우도 포함한다. | `MANDATE_MALFORMED` |
+| 3 | 위임장 파싱, 크기, 헤더의 `typ`, 공개 항목(3절), 클레임 구조, 클레임 값, 시각 순서 중 하나라도 검사에 실패한다. 에이전트 JWK가 유효하지 않거나 필수인 `tbeg`가 없는 경우도 포함한다. | `MANDATE_MALFORMED` |
 | 4 | 위임장에 본인의 JWK가 없거나 그 키가 유효하지 않다. 그 키의 썸프린트 URI가 `iss`와 다르거나, `alg`가 `EdDSA`와 다르거나, 위임장 서명이 유효하지 않은 경우도 포함한다. | `MANDATE_SIG_INVALID` |
 | 5 | `trustedIssuers`에 항목이 있지만 위임장의 `iss`가 그 목록에 없다. | `ISSUER_NOT_TRUSTED` |
 | 6 | `requirePerson`이 true이고 `pa`가 없다. | `PERSON_REQUIRED` |
@@ -160,7 +162,7 @@ Fetch의 `Request.body`가 null이 아니면 본문이 있는 요청으로 본�
 
 본문을 읽기 전에 `Content-Length` 값의 앞뒤 공백을 제거한다. 남은 값이 십진 숫자로만 이루어져 있고 음이 아닌 안전한 정수를 나타내면 허용한다. 그 밖의 값은 상한을 초과한 것으로 본다. 명시한 길이가 상한 이하여도 검증기는 실제 본문 바이트 수를 확인한다. 검증기는 본문 복제본을 읽다가 다음 조각을 더하면 상한을 넘는 시점에 읽기를 멈추고 그 조각은 버린다. 애플리케이션은 요청 본문을 계속 사용할 수 있다.
 
-nonce 예약의 키는 서명의 nonce 문자열이다. TTL은 `max(floor(signatureExpiresMs / 1000) - nowSec + clockSkewSec, 1)`초다. nonce 예약은 과업 일치 확인, 행동 횟수 집계, 사람 칸 확보보다 먼저 한다. 나중에 요청을 거부하거나 행동 횟수를 되돌려도 nonce 예약은 만료될 때까지 유지한다.
+nonce 예약의 키는 서명의 nonce 문자열이다. TTL은 `max(floor(signatureExpiresMs / 1000) - nowSec + clockSkewSec + 1, 1)`초다. 1초를 더하는 이유는 서명 검사가 아직 통과하는 마지막 1초까지 덮기 위해서다. nonce 예약은 과업 일치 확인, 행동 횟수 집계, 사람 칸 확보보다 먼저 한다. 나중에 요청을 거부하거나 행동 횟수를 되돌려도 nonce 예약은 만료될 때까지 유지한다.
 
 ### 검증 결과와 되돌리기
 
@@ -178,7 +180,7 @@ nonce 예약의 키는 서명의 nonce 문자열이다. TTL은 `max(floor(signat
 
 검증 과정에서 행동 횟수를 늘렸으나 실제 행동이 없었으면 `refund()`를 호출한다. `refund()`는 허용 결과 하나당 행동 횟수를 최대 한 번 줄이며, 집계한 행동이 없으면 아무 일도 하지 않는다. 두 번째 호출은 앞서 실패한 되돌리기를 재시도하지 않는다. nonce 예약과 사람 칸은 그대로 유지한다.
 
-`@task-mandate/hono`의 `taskMandate` 미들웨어에서 저장소는 필수 인수이고 `now: () => Date`는 선택 인수다. 보호할 경로마다 경로 정책을 지정할 수 있다. 허용 결과는 `c.get("mandate")`로 가져올 수 있다. 허용이 아닌 결과는 JSON으로 반환하며, 상태 코드는 `challenge`면 401, `deny`면 403이다. 후속 응답의 상태 코드가 200 이상 299 이하를 벗어나거나 후속 핸들러가 예외를 던지면 행동 횟수를 되돌린다. 되돌리기에 성공하면 핸들러의 예외를 다시 던진다.
+`@task-mandate/hono`의 `taskMandate` 미들웨어에서 저장소는 필수 인수이고 `now: () => Date`는 선택 인수다. 보호할 경로마다 경로 정책을 지정할 수 있다. 허용 결과는 `c.get("mandate")`로 가져올 수 있다. 허용이 아닌 결과는 JSON으로 반환하며, 상태 코드는 `challenge`면 401, `deny`면 403이다. 후속 응답의 상태 코드가 400 이상이거나 200 미만이거나 후속 핸들러가 예외를 던지면 행동 횟수를 되돌린다. 3xx 응답은 행동이 끝난 것으로 보고 되돌리지 않는다. 되돌리기에 성공하면 핸들러의 예외를 다시 던진다.
 
 ## 7. 행동 횟수 집계와 사람별 제한
 
@@ -195,7 +197,7 @@ nonce 예약의 키는 서명의 nonce 문자열이다. TTL은 `max(floor(signat
 | 필드 | 값 |
 | --- | --- |
 | `personKey` | 사람 보증서의 `iss + "\u0000" + sub`다. 구분자로 실제 NUL 문자를 쓴다. |
-| `taskKey` | 행동 횟수 카운터의 키다. 경로에서 행동 횟수를 세지 않아도 이 키를 사용한다. |
+| `taskKey` | 행동 횟수 카운터의 키, NUL, 위임장 `task`의 정규 JSON(객체 키 정렬)을 이은 값이다. 경로에서 행동 횟수를 세지 않아도 이 키를 사용한다. `tid`가 같아도 과업이 다르면 키가 달라서 두 번째 위임장은 `superseded`가 된다. |
 | `agentKeyId` | 에이전트 키의 썸프린트다. |
 | `taskBegin` | `tbeg ?? iat`를 Unix 초로 나타낸 값이다. |
 | `expiresAt` | `(tend ?? exp) + clockSkewSec`를 Unix 초로 나타낸 값이다. |
@@ -251,9 +253,15 @@ nonce와 행동 횟수의 TTL은 저장소 시계를 기준으로 하며 초 단
 
 갱신을 중단한 뒤에도 마지막으로 발급한 조각은 사이트의 만료 검사를 통과하는 동안 쓸 수 있다. 같은 시계를 기준으로 갱신을 중단한 때부터 만료 검사에서 실패할 때까지 최대 `chunkSec + clockSkewSec`가 걸린다. CLI의 기본 조각 길이 600초와 검증기의 기본 시계 오차 허용치 30초를 적용하면 최대 630초다. 이 상한은 새 검증 결과에 적용한다. 이미 허용한 작업은 중단하지 않는다. 위임장이나 사람 보증서의 철회 여부를 온라인으로 확인하는 절차는 없다.
 
-`@task-mandate/cli`의 `tm` CLI는 `keygen`, `issue`, `inspect`, `delegate`, `run`, `list`, `stop`과 `idp`의 모의 발급자 명령을 지원한다. `keygen`은 개인 JWK를 파일에 쓰고, 같은 디렉터리에 `.pub.json` 파일도 쓴다. `inspect`는 위임장 구조와 서명이 검사를 통과하는지 알려 준다. 남은 시간도 표시한다.
+`@task-mandate/cli`의 `tm` CLI는 `keygen`, `issue`, `inspect`, `delegate`, `run`, `list`, `stop`과 `idp`의 모의 발급자 명령을 지원한다. `keygen`은 개인 JWK를 파일에 쓰고, 같은 디렉터리에 `.pub.json` 파일도 쓴다. 두 파일의 권한은 0600이다. 두 파일 중 하나라도 이미 있으면 실패한다. `idp keygen`은 출력 파일이 이미 있으면 실패한다. `--force`를 주면 두 명령 모두 파일을 교체한다. 키 파일이 올바른 JSON이 아니면 파일 이름만 알리고 내용은 출력하지 않는다. `inspect`는 위임장 구조와 서명이 검사를 통과하는지 알려 준다. 남은 시간도 표시한다.
 
-`delegate`는 첫 조각을 발급하고 과업 상태를 `TM_HOME` 아래에 저장한다. 기본값은 `~/.task-mandate`다. `run`은 기본적으로 30초마다 갱신할지 확인한다. 사람 보증서 파일을 설정했으면 발급할 때마다 다시 읽는다. 출력 파일은 이름을 바꾸는 방식으로 교체하고, 그다음 상태 기록을 갱신한다. `stop`은 중단 표식을 기록한 뒤 과업 락을 기다린다. 이어 출력된 위임장의 만료 시각을 읽어 표시한다. 표시하는 값은 검증기의 시계 오차 허용치를 더하기 전의 `exp`이며 형식은 ISO 8601이다.
+`issue`와 `delegate`는 `--profile v0`나 `--profile v1`을 받는다. 기본값은 v0다. `issue --profile v1`에 `--max-actions`를 주면 무작위 과업 ID를 넣고 과업 종료 시각을 위임장의 `exp`로 정한다. `delegate`는 과업 ID, 과업 시작 시각, 과업 종료 시각을 항상 넣고, 과업 기록에 프로파일을 남겨 이후 조각에도 쓴다. 두 명령 모두 `--task`나 `--resource` 값에 U+0000부터 U+001F, U+007F부터 U+009F가 있으면 거부한다.
+
+`delegate`는 첫 조각을 발급하고 과업 상태를 `TM_HOME` 아래에 저장한다. 기본값은 `~/.task-mandate`다. 이미 있는 `TM_HOME`은 권한을 바꾸지 않는다. CLI가 만든 `TM_HOME`과 과업 디렉터리의 권한은 0700이다. 과업 디렉터리에는 `task.json`, 에이전트 공개 키, 본인 개인 JWK의 사본인 `principal.jwk`(권한 0600)가 있다. `run`은 이 사본으로 다음 조각에 서명한다. `stop`은 사본을 지운다. `run`은 과업이 중단이나 종료로 끝날 때 사본을 지운다. 실행 중인 `run`이 없을 때 과업이 끝나면, 그 과업에 `stop`이나 `run`을 실행할 때까지 사본이 남는다. `--principal-key`로 넘긴 파일은 바꾸지 않는다. 파일 권한으로는 같은 OS 계정의 프로세스끼리 서로 막을 수 없다. 사본이 있는 동안에는 그 계정으로 실행되는 프로그램은 에이전트를 포함해 모두 사본을 읽고 본인 키로 위임장에 서명할 수 있다.
+
+`run`은 기본적으로 30초마다 갱신할지 확인한다. 과업에 사람 보증서 파일이 있으면 발급할 때마다 다시 읽는다. 보증서의 `aud`가 과업 사이트이고, `sub`가 첫 조각의 `sub`와 같고, `cnf.jwk`가 본인 공개 키일 때만 조각을 발급한다. CLI는 이 클레임만 비교한다. 보증서 서명은 사이트가 검증한다. 출력 파일은 이름을 바꾸는 방식으로 교체하고, 그다음 상태 기록을 갱신한다. `stop`은 중단 표식을 기록하고 키 사본을 지운 뒤 과업 락을 기다린다. 이어 `task.json`에 기록된 현재 조각의 만료 시각을 표시한다. 표시하는 값은 검증기의 시계 오차 허용치를 더하기 전의 `exp`이며 형식은 ISO 8601이다.
+
+과업 락은 과업 디렉터리 안의 `lock` 디렉터리다. 락을 잡은 프로세스가 끝났으면, 기다리던 프로세스 중 한 번에 하나만 그 락을 지운다. 락을 5초 넘게 기다린 명령은 표준 오류에 `waiting for lock held by pid <pid>`를 한 번 출력한다.
 
 ## 10. 에이전트 동작
 
@@ -261,7 +269,7 @@ nonce와 행동 횟수의 TTL은 저장소 시계를 기준으로 하며 초 단
 
 `mandatedFetch(input, init, options)`는 문자열 또는 URL을 받는다. 요청을 보내기 전에 위임장 구조와 발급자 서명을 검사하고, `aud`와 요청 URL의 오리진을 비교한다. `floor(nowMs / 1000) >= exp + 30`이면 요청을 보내지 않는다. 이 경계는 기본 시계 오차 허용치를 쓰는 검증기와 같다. 에이전트는 사이트의 신뢰 설정, 사람 보증서, 경로, 시작 시각, 상태 정책을 검사하지 않는다. 요청에는 `redirect: "manual"`을 사용한다.
 
-`signRequest(request, options)`는 위임장 클레임, 대상, 만료 시각, 키 연결을 검증하지 않은 채 서명한다. 위임장 헤더를 교체하고, 본문이 있으면 다이제스트를 새로 계산한다. 기본 설정에서는 2097152바이트를 초과하는 본문을 거부한다. 본문을 읽다가 다음 조각을 더하면 상한을 넘는 시점에 읽기를 멈춘다. 선택 설정 `maxBodyBytes`로 서명 시 상한을 바꿀 수 있다. `mandatedFetch`는 서명할 때 기본 상한을 사용한다.
+`signRequest(request, options)`는 위임장 클레임, 대상, 만료 시각, 키 연결을 검증하지 않은 채 서명한다. 위임장 헤더를 교체하고, 본문이 있으면 다이제스트를 새로 계산한다. 기본 설정에서는 2097152바이트를 초과하는 본문을 거부한다. 본문을 읽다가 다음 조각을 더하면 상한을 넘는 시점에 읽기를 멈춘다. 선택 설정 `maxBodyBytes`로 서명 시 상한을 바꿀 수 있다. `mandatedFetch`는 서명할 때 기본 상한을 사용한다. `signRequest`가 돌려주는 요청은 입력 요청의 중단 신호(abort signal)를 유지하고 `redirect: "manual"`을 쓴다. 그래서 `mandatedFetch`는 `init`의 `signal`을 따른다.
 
 ## 11. 오류 모델
 
@@ -310,7 +318,7 @@ pnpm test:worker
 
 ## 15. 파일럿 온라인 프로필
 
-1절부터 14절은 `urn:task-mandate:v0`에 그대로 적용된다. 이 절은 v0 검증기, v0 `Store`, v0 사유 코드, Hono의 비정상 응답 환급, CLI `tm stop`, 발표용 데모에 철회나 영수증을 넣지 않는다. `tm stop`은 로컬에서 갱신을 멈추는 동작으로 남는다.
+1절부터 14절은 `urn:task-mandate:v0`에 그대로 적용된다. 이 절은 v0 검증기, v0 `Store`, v0 사유 코드, Hono의 환급 규칙, CLI `tm stop`, 발표용 데모에 철회나 영수증을 넣지 않는다. `tm stop`은 로컬에서 갱신을 멈추는 동작으로 남는다.
 
 M1 파일럿 프로필은 `urn:task-mandate:pilot:online:1`이다. 서명 클레임, `OnlineStoreV1` 메서드, 검사 순서, HTTP 오류는 [profiles/online-v1.md](profiles/online-v1.md)에 적는다. v0 검증기는 이 `vct`에 `MANDATE_MALFORMED`를 반환한다. v0 `Store`를 파일럿 경로에 넣으면 요청을 판단하기 전에 `CONFIG_INVALID`가 된다.
 
@@ -324,7 +332,7 @@ M1 파일럿 프로필은 `urn:task-mandate:pilot:online:1`이다. 서명 클레
 
 `issueMandate({ profile: "v1" })`로 발급한다. 기본값은 v0다. `limits`가 있으면 v1 발급은 비어 있지 않은 `taskId`와 `taskEnd`를 요구한다. 서명 클레임 이름은 v0와 같다. 토큰에서 다른 점은 `vct`와, `limits`가 있을 때 `tid`와 `tend`가 있어야 한다는 점이다.
 
-19번 검사 다음, 20번 검사 전에 아래 검사를 한다. 처음 실패한 검사가 결과다. V1은 모든 위임장에 적용된다. V2부터 V4는 위임장 프로파일이 v1일 때만 적용된다.
+19번 검사 다음, 20번 검사 전에 아래 검사를 한다. 처음 실패한 검사가 결과다. V1은 모든 위임장에 적용된다. V2부터 V5는 위임장 프로파일이 v1일 때만 적용된다.
 
 | 순서 | 조건 | 코드 |
 | --- | --- | --- |
@@ -332,9 +340,10 @@ M1 파일럿 프로필은 `urn:task-mandate:pilot:online:1`이다. 서명 클레
 | V2 | `limits`가 있고 경로에 `requireTask`가 없다. | `LIMITS_UNBOUND` |
 | V3 | `task.params`가 있다. 빈 객체도 포함한다. 경로에 `checkParams`가 없다. | `PARAMS_UNCHECKED` |
 | V4 | `checkParams`가 `true`가 아닌 값을 반환한다. | `TASK_NOT_ALLOWED` |
+| V5 | `task.resource`가 있고 경로에 `requireTask`가 있는데 `requireTask.resource`가 없다. 서명된 자원을 비교할 곳이 없다. | `RESOURCE_UNCHECKED` |
 
 `checkParams(params, request)`는 v1에서만 호출한다. 동기 함수여도 되고 프로미스를 반환해도 된다. 함수가 예외를 던지면 사유 코드로 바꾸지 않는다. 함수가 통과하면 기존의 횟수 차감으로 이어진다. `limits`가 없는 v1 위임장은 `requireTask`가 없는 경로에서도 검증된다. `task.params`가 없으면 `checkParams`를 호출하지 않는다.
 
 이 검사는 서로 다른 `tid`의 횟수 장부를 합치지 않는다. 모든 경로에 `requireTask`를 강제하지 않는다. Hono의 환급 규칙은 바꾸지 않는다.
 
-경로에 `requireProfile`이 없으면 v0 위임장도 받고, 그 위임장은 V2부터 V4를 건너뛴다. `requireProfile`을 `"v1"`로 두면 다른 프로파일은 횟수 차감 전에 `PROFILE_MISMATCH`로 거절한다. 허용 결과에는 프로파일이 없다. 작업 종류가 다르면 기존처럼 `TASK_NOT_ALLOWED`가 먼저다.
+경로에 `requireProfile`이 없으면 v0 위임장도 받고, 그 위임장은 V2부터 V5를 건너뛴다. `requireProfile`을 `"v1"`로 두면 다른 프로파일은 횟수 차감 전에 `PROFILE_MISMATCH`로 거절한다. 허용 결과에는 프로파일이 없다. 작업 종류가 다르면 기존처럼 `TASK_NOT_ALLOWED`가 먼저다.

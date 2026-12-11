@@ -18,7 +18,7 @@ describe("published package metadata", () => {
     it(`@task-mandate/${name}`, () => {
       const p = pkg(name);
       expect(p.name).toBe(`@task-mandate/${name}`);
-      expect(p.version).toBe("0.3.0");
+      expect(p.version).toBe("0.4.0");
       expect(p.license).toBe("Apache-2.0");
       expect(p.private).toBeUndefined();
       expect(p.type).toBe("module");

@@ -46,6 +46,7 @@ export function mountTasks(app: Hono, runtime: PilotRuntime): void {
       treeHead: bundle.value.treeHead,
       auditPublicKey: bundle.value.publicKey,
       auditPublicKeys: runtime.store.auditPublicKeys(),
+      auditKeys: runtime.store.auditKeys(),
     });
   });
 

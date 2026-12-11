@@ -93,6 +93,23 @@ export function commitReservation(ctx: OnlineCtx, input: ReceiptInput): Promise<
   });
 }
 
+/** Abort pending receipts whose task window has ended. Chunk expiry alone does not abort. */
+export async function abortEndedPending(ctx: OnlineCtx, now: number, skew: number): Promise<void> {
+  const listed = await ctx.pool.query(`SELECT r.receipt_id, r.task_key FROM ${ctx.tables.receipts} r JOIN ${ctx.tables.tasks} t ON t.task_key = r.task_key WHERE r.status = 'pending' AND t.tend + $1 <= $2 ORDER BY r.task_key, r.receipt_id`, [skew, now]);
+  for (const row of listed.rows) {
+    const taskKey = text(row.task_key);
+    const receiptId = text(row.receipt_id);
+    await withTx(ctx.pool, async (client) => {
+      await advisoryLock(client, taskLock(ctx, taskKey));
+      const loaded = await loadReceipt(ctx, client, receiptId, true);
+      if (!loaded || text(loaded.status) !== "pending") return;
+      const task = await loadTaskByKey(ctx, client, taskKey, true);
+      if (!task || now < task.bound.tend + skew) return;
+      await abortPending(ctx, client, rowToReceipt(loaded, text(loaded.task_ref)), taskKey, task, now);
+    });
+  }
+}
+
 export function releaseReservation(ctx: OnlineCtx, input: ReceiptInput): Promise<OnlineResult<OnlineReceipt>> {
   return withLockedReceipt(ctx, input.receiptId, async (client, current, taskKey) => {
     if (current.status === "pending") await abortPending(ctx, client, current, taskKey, await loadTaskByKey(ctx, client, taskKey), nowSec(ctx));

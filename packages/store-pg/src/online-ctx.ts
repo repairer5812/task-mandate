@@ -1,5 +1,5 @@
-import { canonicalJson, type OnlineBound, type OnlineReceipt } from "@task-mandate/core";
-import { num, one, pref, tbl, withTx } from "./sql.js";
+import { canonicalJson, type OnlineBound, type OnlineReceipt, TaskMandateError } from "@task-mandate/core";
+import { advisoryLock, num, one, pref, tbl, withTx } from "./sql.js";
 import type { PgClientLike, PgPoolLike, PgSeatSeed } from "./types.js";
 
 export interface TaskRow {
@@ -39,6 +39,8 @@ export interface OnlineCtx {
   seats: readonly PgSeatSeed[];
   millis: () => number;
   tables: OnlineTables;
+  maxNonces: number;
+  maxNoncesPerTask: number;
   ready?: Promise<void>;
 }
 
@@ -97,17 +99,26 @@ export function keyId(ctx: OnlineCtx, id: string): string {
 }
 
 export async function ensureAuditKey(ctx: OnlineCtx, client: PgClientLike): Promise<void> {
+  await advisoryLock(client, auditLock(ctx));
+  const sizeRow = await one(client, `SELECT COUNT(*)::bigint AS n FROM ${ctx.tables.auditLog}`);
+  const size = sizeRow ? num(sizeRow.n) : 0;
+  // A retired key stays retired. Reactivating it would let an old instance erase the rotation point.
+  const existing = await one(client, `SELECT active FROM ${ctx.tables.auditKeys} WHERE key_id = $1`, [ctx.auditKeyId]);
+  if (existing && existing.active !== true) throw new TaskMandateError("CONFIG_INVALID", "this audit key was retired; configure the current key");
   await client.query(
     `INSERT INTO ${ctx.tables.auditKeys} (key_id, public_key_json, active, created_at) VALUES ($1, $2, TRUE, $3)
-     ON CONFLICT (key_id) DO UPDATE SET active = TRUE`,
+     ON CONFLICT (key_id) DO NOTHING`,
     [ctx.auditKeyId, canonicalJson(ctx.auditPublicKey), nowSec(ctx)],
   );
+  await client.query(`UPDATE ${ctx.tables.auditKeys} SET active = FALSE, retired_at_tree_size = COALESCE(retired_at_tree_size, $2) WHERE key_id <> $1 AND active = TRUE`, [ctx.auditKeyId, size]);
 }
 
 /** Record this process key, then insert configured seats once. */
 export function prepare(ctx: OnlineCtx): Promise<void> {
+  // One transaction: seats first, then the audit key. Commit takes a seat row and then the audit lock, and this
+  // keeps the same order, so neither can wait on the other in a cycle. A refused key rolls the seats back, and a
+  // failed seat insert leaves the current key unretired.
   ctx.ready ??= withTx(ctx.pool, async (client) => {
-    await ensureAuditKey(ctx, client);
     for (const seat of ctx.seats) {
       await client.query(
         `INSERT INTO ${ctx.tables.seats} (facility, slot, remaining, capacity) VALUES ($1, $2, $3, $3)
@@ -115,6 +126,7 @@ export function prepare(ctx: OnlineCtx): Promise<void> {
         [seat.facility, seat.slot, seat.capacity],
       );
     }
+    await ensureAuditKey(ctx, client);
   }).catch((error: unknown) => {
     ctx.ready = undefined;
     throw error;

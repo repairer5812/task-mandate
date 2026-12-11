@@ -6,6 +6,7 @@ import { signRequest } from "@task-mandate/node";
 import { describe, expect, it } from "vitest";
 import { loopbackOriginMismatch } from "../src/config";
 import worker from "../src/index";
+import { applyMandate } from "./helpers";
 
 async function call(input: Request | string, init?: RequestInit): Promise<Response> {
   const request = typeof input === "string" ? new Request(input, init) : input;
@@ -41,7 +42,7 @@ describe("worker routes", () => {
     expect(html).toContain("playsinline");
     expect(html).not.toMatch(/<video[^>]*\smuted[\s>]/);
     expect(html).toContain("한 장으로 보면 이렇습니다");
-    expect(html).toContain("0.3.0");
+    expect(html).toContain("0.4.0");
     expect(html).not.toContain("0.2.0");
 
     const css = await call("http://127.0.0.1:8787/home.css");
@@ -116,7 +117,7 @@ describe("worker routes", () => {
     const origin = "http://127.0.0.1:8787";
     const principal = await ed25519();
     const agent = await ed25519();
-    const mandate = await issueMandate({ principalKey: principal.priv, agentPublicKey: agent.pub, audience: origin, task: { type: "apply", resource: "basic-pension" }, limits: { maxActions: 1 }, durationSec: 600 });
+    const mandate = await applyMandate(principal, agent);
     const signed = await signRequest(new Request(`${origin}/civil/apply`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ service: "basic-pension" }) }), { mandate, agentKey: agent.priv });
     const applied = await call(signed);
     expect(applied.status).toBe(200);

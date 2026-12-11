@@ -1,4 +1,4 @@
-import type { RoutePolicy } from "@task-mandate/core";
+import { clientAddressKey, type PersonIssuer, type RoutePolicy } from "@task-mandate/core";
 import type { MandateEnv } from "@task-mandate/node";
 import type { Context, Hono, MiddlewareHandler } from "hono";
 import { readBodyWithin } from "./body-limit.js";
@@ -28,10 +28,6 @@ function serviceFromBytes(bytes: Uint8Array): string | null {
   } catch {
     return null;
   }
-}
-
-function clientKey(header: string | null): string {
-  return header === null ? "unknown" : header;
 }
 
 function seconds(now: Date): number {
@@ -74,7 +70,7 @@ async function responseCode(response: Response): Promise<string | null> {
   return null;
 }
 
-export function mountCivil(app: Hono<MandateEnv>, opts: { mandate: MandateFor; origin: string; civilLog: CivilLog; civilAudit?: CivilAudit; civilLimiter?: CivilLimiter; now: () => Date }): void {
+export function mountCivil(app: Hono<MandateEnv>, opts: { mandate: MandateFor; origin: string; civilLog: CivilLog; civilAudit?: CivilAudit; civilLimiter?: CivilLimiter; personIssuers?: readonly PersonIssuer[]; requirePerson?: boolean; requireProfile?: "v1"; now: () => Date }): void {
   const peeked = new WeakMap<object, string | null>();
 
   app.get("/civil/services", (c) => c.json({ services: CIVIL_SERVICES.map((service) => ({ id: service.id, title: service.title })) }));
@@ -109,7 +105,7 @@ export function mountCivil(app: Hono<MandateEnv>, opts: { mandate: MandateFor; o
     async (c, next) => {
       // The rate limit runs before the body cap. Over the limit, do not log and stop here.
       if (opts.civilLimiter) {
-        const allowed = await opts.civilLimiter.hit(clientKey(c.req.raw.headers.get("cf-connecting-ip")), opts.now());
+        const allowed = await opts.civilLimiter.hit(clientAddressKey(c.req.raw.headers.get("cf-connecting-ip")), opts.now());
         if (!allowed) return c.json({ error: "rate-limited" }, 429);
       }
       const bytes = await readBodyWithin(c.req.raw);
@@ -134,6 +130,7 @@ export function mountCivil(app: Hono<MandateEnv>, opts: { mandate: MandateFor; o
     async (c, next) => {
       const service = peeked.get(c.req.raw);
       const route: RoutePolicy = typeof service === "string" ? { requireTask: { type: "apply", resource: service } } : { requireTask: { type: "apply" } };
+      if (opts.requireProfile) route.requireProfile = opts.requireProfile;
       return opts.mandate(route)(c, next);
     },
     async (c) => {
@@ -170,7 +167,7 @@ export function mountCivil(app: Hono<MandateEnv>, opts: { mandate: MandateFor; o
   // Revoke carries a person attestation, so the cap is 16384 bytes. This route is not written to the civil log.
   app.post("/civil/revoke", async (c) => {
     if (opts.civilLimiter) {
-      const allowed = await opts.civilLimiter.hit(clientKey(c.req.raw.headers.get("cf-connecting-ip")), opts.now());
+      const allowed = await opts.civilLimiter.hit(clientAddressKey(c.req.raw.headers.get("cf-connecting-ip")), opts.now());
       if (!allowed) return c.json({ error: "rate-limited" }, 429);
     }
     const bytes = await readBodyWithin(c.req.raw, REVOKE_BODY_LIMIT);
@@ -184,7 +181,15 @@ export function mountCivil(app: Hono<MandateEnv>, opts: { mandate: MandateFor; o
     const fields = revokeFields(parsed);
     if (!fields) return c.json({ error: "bad-request" }, 400);
     if (!opts.civilAudit) return c.json({ error: "unavailable" }, 503);
-    const verified = await verifySignedCivilRevoke({ origin: opts.origin, mandate: fields.mandate, at: fields.at, signature: fields.signature, nowSec: seconds(opts.now()) });
+    const verified = await verifySignedCivilRevoke({
+      origin: opts.origin,
+      mandate: fields.mandate,
+      at: fields.at,
+      signature: fields.signature,
+      nowSec: seconds(opts.now()),
+      ...(opts.personIssuers ? { personIssuers: opts.personIssuers } : {}),
+      ...(opts.requirePerson !== undefined ? { requirePerson: opts.requirePerson } : {}),
+    });
     if (!verified.ok) return c.json({ error: verified.error }, 403);
     const result = await opts.civilAudit.revokeTask({ taskRef: verified.taskRef, atSec: seconds(opts.now()) });
     return c.json({ ok: true, taskRef: verified.taskRef, status: "revoked", alreadyRevoked: result.alreadyRevoked, audit: result.audit }, 200);

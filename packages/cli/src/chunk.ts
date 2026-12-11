@@ -2,7 +2,7 @@ import { decodeMandateUnverified, issueMandate, type Task } from "@task-mandate/
 import { CLAIM } from "@task-mandate/core/internal";
 import { durationSec, type TaskRecord } from "./task-record.js";
 
-export async function issueChunk(input: { principalKey: JsonWebKey; agentPublicKey: JsonWebKey; record: Pick<TaskRecord, "taskId" | "site" | "task" | "maxActions" | "end">; nbf: Date; exp: Date; now: Date; taskEnd?: Date; taskBegin?: Date; personAttestation?: string }): Promise<string> {
+export async function issueChunk(input: { principalKey: JsonWebKey; agentPublicKey: JsonWebKey; record: Pick<TaskRecord, "taskId" | "site" | "task" | "maxActions" | "end">; nbf: Date; exp: Date; now: Date; taskEnd?: Date; taskBegin?: Date; personAttestation?: string; profile?: "v0" | "v1" }): Promise<string> {
   const task: Task = input.record.task.resource !== undefined ? { type: input.record.task.type, resource: input.record.task.resource } : { type: input.record.task.type };
   return issueMandate({
     principalKey: input.principalKey,
@@ -14,6 +14,7 @@ export async function issueChunk(input: { principalKey: JsonWebKey; agentPublicK
     taskEnd: input.taskEnd ?? new Date(input.record.end),
     ...(input.taskBegin !== undefined ? { taskBegin: input.taskBegin } : {}),
     ...(input.personAttestation !== undefined ? { personAttestation: input.personAttestation } : {}),
+    ...(input.profile !== undefined ? { profile: input.profile } : {}),
     notBefore: input.nbf,
     durationSec: durationSec(input.nbf, input.exp),
     now: input.now,

@@ -27,11 +27,11 @@ async function mac(secret: string, payload: string): Promise<string> {
   return encode(new Uint8Array(await crypto.subtle.sign("HMAC", key, bytesOf(payload))));
 }
 
-/** Constant-time string equality for synthetic management and handler secrets. */
+/** Constant-time string equality. Length is folded into the difference so a short secret is not rejected early. */
 export function sameSecret(left: string, right: string): boolean {
-  if (left.length !== right.length) return false;
-  let diff = 0;
-  for (let i = 0; i < left.length; i += 1) diff |= left.charCodeAt(i) ^ right.charCodeAt(i);
+  const length = Math.max(left.length, right.length);
+  let diff = left.length === right.length ? 0 : 1;
+  for (let i = 0; i < length; i += 1) diff |= (left.charCodeAt(i) || 0) ^ (right.charCodeAt(i) || 0);
   return diff === 0;
 }
 

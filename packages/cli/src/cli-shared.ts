@@ -1,14 +1,15 @@
 import { readFile } from "node:fs/promises";
+import path from "node:path";
 import { parseDuration } from "./duration.js";
 
 /** Command summary printed when arguments are missing. */
 export const USAGE = `Usage:
-  tm keygen --out key.json
-  tm idp keygen --out idp.json
+  tm keygen --out key.json [--force]
+  tm idp keygen --out idp.json [--force]
   tm idp attest --idp idp.json --person <person-id> --site https://court.example --principal-pub me.pub.json --duration 30d [--out pa.txt]
-  tm issue --principal-key me.json --agent-pub agent.pub.json --site https://court.example --task reserve [--resource court-3] [--max-actions 1] --duration 30m [--person-attestation pa.txt] [--out mandate.txt]
+  tm issue --principal-key me.json --agent-pub agent.pub.json --site https://court.example --task reserve [--resource court-3] [--max-actions 1] --duration 30m [--profile v0|v1] [--person-attestation pa.txt] [--out mandate.txt]
   tm inspect mandate.txt
-  tm delegate --principal-key me.json --agent-pub agent.pub.json --site https://court.example --task watch-and-reserve [--resource court-3] [--max-actions 1] --for 7d [--chunk 10m] [--person-attestation pa.txt] [--out ./current-mandate.txt]
+  tm delegate --principal-key me.json --agent-pub agent.pub.json --site https://court.example --task watch-and-reserve [--resource court-3] [--max-actions 1] --for 7d [--chunk 10m] [--profile v0|v1] [--person-attestation pa.txt] [--out ./current-mandate.txt]
   tm run <task-id>
   tm list
   tm stop <task-id>`;
@@ -28,6 +29,23 @@ export interface Flags {
   person?: string;
   "principal-pub"?: string;
   "person-attestation"?: string;
+  force?: boolean;
+  profile?: string;
+}
+
+export function readProfile(value: string | undefined): "v0" | "v1" {
+  if (value === undefined || value === "" || value === "v0") return "v0";
+  if (value === "v1") return "v1";
+  throw new Error("--profile must be v0 or v1");
+}
+
+// C0, DEL, and C1 (U+0080 to U+009F). Compared by code point so the check does not put a control range in a regular expression.
+export function assertPlain(flag: string, value: string | undefined): void {
+  if (value === undefined) return;
+  for (const char of value) {
+    const code = char.codePointAt(0) ?? 0;
+    if (code <= 0x1f || (code >= 0x7f && code <= 0x9f)) throw new Error(`${flag} contains a control character`);
+  }
 }
 
 export function fail(message: string): never {
@@ -35,13 +53,18 @@ export function fail(message: string): never {
   process.exit(1);
 }
 
-/** Read a JSON file. The error names the path. */
+/** Read a JSON file. The error names the file and does not include its contents. */
 export async function readJson(file: string): Promise<unknown> {
+  let text: string;
   try {
-    return JSON.parse(await readFile(file, "utf8"));
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    throw new Error(`${file}: could not read file: ${message}`);
+    text = await readFile(file, "utf8");
+  } catch {
+    throw new Error(`${path.basename(file)}: could not read file`);
+  }
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    throw new Error(`${path.basename(file)}: file is not valid JSON`);
   }
 }
 

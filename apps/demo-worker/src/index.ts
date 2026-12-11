@@ -58,7 +58,7 @@ async function assetPage(request: Request, env: Env, pathname: string): Promise<
   const asset = new URL(request.url);
   asset.pathname = pathname;
   asset.search = "";
-  const page = await env.ASSETS.fetch(new Request(asset, { method: "GET" }));
+  const page = await withPageCsp(await env.ASSETS.fetch(new Request(asset, { method: "GET" })));
   if (request.method !== "HEAD") return page;
   await page.body?.cancel();
   const headers = new Headers(page.headers);
@@ -101,9 +101,34 @@ async function videoAsset(request: Request, env: Env): Promise<Response> {
   return new Response(slice, { status: 206, headers });
 }
 
+const CSP_REST = "style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; media-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+const INLINE_SCRIPT = /<script(?![^>]*\ssrc=)[^>]*>([\s\S]*?)<\/script>/g;
+
+// Inline blocks (the /civil script, the /sim import map) are allowed by hash. The hash is taken from the HTML being served,
+// so editing a page cannot leave a stale hash behind.
+async function withPageCsp(page: Response): Promise<Response> {
+  if (!page.ok || !(page.headers.get("content-type") ?? "").includes("text/html")) return page;
+  const html = await page.text();
+  const hashes: string[] = [];
+  for (const match of html.matchAll(INLINE_SCRIPT)) {
+    const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(match[1] ?? "")));
+    let binary = "";
+    for (const byte of digest) binary += String.fromCharCode(byte);
+    hashes.push(`'sha256-${btoa(binary)}'`);
+  }
+  const headers = new Headers(page.headers);
+  headers.delete("content-length");
+  headers.set("Content-Security-Policy", `default-src 'none'; script-src 'self'${hashes.map((hash) => ` ${hash}`).join("")}; ${CSP_REST}`);
+  return new Response(html, { status: page.status, statusText: page.statusText, headers });
+}
+
 function stamp(response: Response): Response {
   const headers = new Headers(response.headers);
   headers.set("X-Robots-Tag", "noindex, nofollow");
+  headers.set("X-Content-Type-Options", "nosniff");
+  headers.set("X-Frame-Options", "DENY");
+  headers.set("Referrer-Policy", "no-referrer");
+  headers.set("Strict-Transport-Security", "max-age=31536000");
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 }
 
@@ -118,6 +143,8 @@ function buildApp(env: Env) {
     civilLog: civilLogFrom(civil),
     civilAudit: civilAuditFrom(civil, config.origin),
     civilLimiter: civilLimiterFrom(civil),
+    // The deployed desk takes profile v1 only: a v1 mandate with limits must name its task id and task end.
+    civilProfile: "v1",
     reserveLimiter: { hit: (key, now) => civil.hitCivil(key, now.getTime(), CIVIL_LIMIT, CIVIL_WINDOW_SEC) },
     sim: simOptions(env, civil),
     personIssuers: config.personIssuers,

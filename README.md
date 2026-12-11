@@ -5,7 +5,7 @@ A person gives one AI agent permission to do one task on one website, for a limi
 
 task-mandate is built from existing standards: SD-JWT VC for the mandate, RFC 9421 HTTP Message Signatures with the IETF Web Bot Auth tag for each request, and Ed25519 keys. It is a profile of these standards: it adds one header and a few claims, listed in the spec.
 
-Status: experimental research code, version 0.3. Not for production use. The code has had automated review only.
+Status: experimental research code, version 0.4. Not for production use. The code has had automated review only.
 
 - Specification: [docs/SPEC.md](docs/SPEC.md) ([Korean](docs/SPEC.ko.md))
 - Integration: [docs/INTEGRATION.md](docs/INTEGRATION.md) ([Korean](docs/INTEGRATION.ko.md))
@@ -23,8 +23,8 @@ Long tasks use short mandates that are renewed. After renewal stops, the last ma
 ## Install
 
 ```bash
-npm i @task-mandate/core @task-mandate/agent
-npm i @task-mandate/hono   # for Hono servers
+npm i --ignore-scripts @task-mandate/core @task-mandate/agent
+npm i --ignore-scripts @task-mandate/hono   # for Hono servers
 ```
 
 ## Quick start
@@ -104,7 +104,7 @@ const second = await app.request(await signRequest(reserve(), { mandate, agentKe
 console.log(first.status, second.status); // 200 403 (LIMIT_EXCEEDED)
 ```
 
-The middleware returns 401 for a challenge (`NO_MANDATE` by default) and 403 for a deny. It refunds the action when the handler returns a non-2xx status or throws.
+The middleware returns 401 for a challenge (`NO_MANDATE` by default) and 403 for a deny. It refunds the action when the handler returns a 4xx or 5xx status or throws. A 3xx counts as a completed action.
 
 ## Packages
 
@@ -136,13 +136,17 @@ A failed check returns one code. `NO_MANDATE` returns `challenge` by default. Ev
 | `TASK_NOT_ALLOWED` | The task does not match the route. |
 | `LIMIT_EXCEEDED` | No actions are left. |
 | `SUPERSEDED` | Another live task holds this person's slot (see [SPEC section 7](docs/SPEC.md#7-action-counting-and-one-per-person)). |
+| `PROFILE_MISMATCH` | The route requires profile v1 and the mandate is another profile. |
+| `LIMITS_UNBOUND`, `PARAMS_UNCHECKED`, `RESOURCE_UNCHECKED` | A v1 mandate carries a limit, parameters, or a resource that the route does not check (see [SPEC section 16](docs/SPEC.md#16-profile-v1)). |
 
 ## Before you deploy
 
 - Action limits and task checks apply only on routes that set `requireTask`. A route without it accepts any task and does not count actions.
 - `trustedIssuers` is empty by default. A valid mandate from any key is then accepted. This proves only that the request came from the agent the mandate names. To tie a mandate to known people, set `trustedIssuers` or `requirePerson`.
+- The Hono rate limiter keys on `cf-connecting-ip` by default. Only Cloudflare sets that header reliably. Behind another proxy, pass `rateLimitKey`.
 - `memoryStore()` lives in one process. Run more than one instance only with a shared `Store` that passes `@task-mandate/store-conformance`.
 - Websites see the principal and agent key thumbprints. Use separate keys for each website if requests should not be linkable across websites.
+- `tm delegate` keeps a copy of the principal private key under `TM_HOME` until `tm stop` runs or `tm run` ends the task. Any program running under the same OS account, including the agent, can read it during that time. See [packages/cli/README.md](packages/cli/README.md#key-storage).
 - v0 has no online revocation. A stopped delegation stays usable until its current mandate expires. The pilot profile records revocation in the site store ([docs/INTEGRATION.md](docs/INTEGRATION.md)).
 
 Report vulnerabilities as described in [SECURITY.md](SECURITY.md). To contribute, see [CONTRIBUTING.md](CONTRIBUTING.md).

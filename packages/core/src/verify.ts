@@ -2,6 +2,7 @@ import { assertVerifierConfig, DEFAULT_CLOCK_SKEW_SEC, DEFAULT_MAX_BODY_BYTES, D
 import { checkHttpSignature, declaredBodyLength } from "./http-signature.js";
 import { LIMIT, utf8Size } from "./limits.js";
 import { openMandate } from "./mandate.js";
+import { canonicalJson } from "./online-canon.js";
 import { type PersonSubject, verifyPersonAttestation } from "./person.js";
 import { PROFILE } from "./profile.js";
 import type { ReasonCode, RoutePolicy, Store, VerifierConfig, VerifyResult } from "./types.js";
@@ -61,7 +62,8 @@ export async function verifyRequest(request: Request, config: VerifierConfig, ro
   const signature = await checkHttpSignature(request, mandate.agentPublic, mandate.agentKeyId, now, clockSkewSec, maxBodyBytes);
   if (!signature.ok) return deny(signature.code);
 
-  const nonceTtl = Math.max(signature.expiresSec - nowSec + clockSkewSec, 1);
+  // +1: the signature check accepts the whole second at expires + skew, so the nonce must outlive it.
+  const nonceTtl = Math.max(signature.expiresSec - nowSec + clockSkewSec + 1, 1);
   if (!(await store.claimNonce(signature.nonce, nonceTtl))) return deny("REPLAY");
 
   const required = route.requireTask;
@@ -75,6 +77,8 @@ export async function verifyRequest(request: Request, config: VerifierConfig, ro
     if (!route.checkParams) return deny("PARAMS_UNCHECKED");
     if ((await route.checkParams(mandate.task.params, request)) !== true) return deny("TASK_NOT_ALLOWED");
   }
+  // V5: a v1 resource must be pinned by the route, or the signed resource is never compared.
+  if (mandate.profile === "v1" && mandate.task.resource !== undefined && required && required.resource === undefined) return deny("RESOURCE_UNCHECKED");
 
   const taskId = mandate.tid ?? mandate.jti;
 
@@ -97,7 +101,8 @@ export async function verifyRequest(request: Request, config: VerifierConfig, ro
   if (onePerPerson && person) {
     const slot = await store.claimPersonSlot({
       personKey: `${person.iss}\u0000${person.sub}`,
-      taskKey: actionCountKey(mandate.iss, mandate.aud, taskId),
+      // The task content is part of the key: one tid must not carry different tasks past the slot.
+      taskKey: `${actionCountKey(mandate.iss, mandate.aud, taskId)}\u0000${canonicalJson(mandate.task)}`,
       agentKeyId: mandate.agentKeyId,
       taskBegin: mandate.tbeg ?? mandate.iat,
       expiresAt: taskEnd + clockSkewSec,

@@ -85,7 +85,8 @@ export async function verifyOnlineRequest(request: Request, config: OnlineVerifi
     jti: mandate.jti,
     tokenHash: mandate.tokenHash,
     nonce: signature.nonce,
-    nonceTtlSec: Math.max(signature.expiresSec - nowSec + skew, 1),
+    // +1 covers the last second in which the signature check still passes, as in the v0 verifier.
+    nonceTtlSec: Math.max(signature.expiresSec - nowSec + skew + 1, 1),
     clockSkewSec: skew,
     facility: parsed.body.facility,
     slot: parsed.body.slot,

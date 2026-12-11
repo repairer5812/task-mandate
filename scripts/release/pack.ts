@@ -8,6 +8,9 @@ const PACKAGES = ["core", "agent", "hono", "cli", "store-conformance", "store-pg
 function run(command: string, args: string[], cwd: string): { code: number; out: string } {
   const env: NodeJS.ProcessEnv = { ...process.env, NO_COLOR: "1" };
   delete env.FORCE_COLOR;
+  // pnpm passes its own npm_config_* values to scripts. npm then treats them as command-line settings,
+  // and some (allow-scripts) are refused in a project install. The packed install must not depend on them.
+  for (const key of Object.keys(env)) if (key.toLowerCase().startsWith("npm_config_")) delete env[key];
   const result = spawnSync(command, args, { cwd, encoding: "utf8", env, maxBuffer: 32 * 1024 * 1024 });
   return { code: result.status ?? 1, out: `${result.stdout ?? ""}${result.stderr ?? ""}` };
 }
@@ -80,7 +83,7 @@ export async function runPackExample(root: string): Promise<string> {
     run("mkdir", ["-p", app], dir);
     const init = run("npm", ["init", "-y"], app);
     if (init.code !== 0) return `npm init failed\n${visible(init.out).slice(-300)}`;
-    const installed = run("npm", ["install", "--silent", "hono@4.13.21", "pg@8.16.0", ...tarballs], app);
+    const installed = run("npm", ["install", "--silent", "--ignore-scripts", "hono@5.0.1", "pg@8.16.0", ...tarballs], app);
     if (installed.code !== 0) return `install failed\n${visible(installed.out).slice(-800)}`;
     const source = quickStart(await readFile(path.join(root, "README.md"), "utf8"));
     const file = path.join(app, "quickstart.mts");

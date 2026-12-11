@@ -5,6 +5,7 @@ import {
   type OnlineReceipt,
   type OnlineResult,
   type OnlineStoreV1,
+  onlineKeyIds,
   type ReadTaskInput,
   type ReceiptInput,
   type RegisterChunkInput,
@@ -19,10 +20,10 @@ import {
 } from "@task-mandate/core";
 import { admit } from "./admit.js";
 import { type AuditMeta, type ConsistencyBundle, createAuditSigner, createEphemeralAuditSigner, readConsistency, readLeafProof, readReceiptProof, readTaskAudit, readTreeHead, type TaskAuditBundle } from "./audit.js";
-import { listAuditPublicKeys, registerAuditKey } from "./audit-keys.js";
+import { listAuditKeys, listAuditPublicKeys, type PilotAuditKey, registerAuditKey } from "./audit-keys.js";
 import { loadTaskByRef, many, num, one, openDatabase, type PilotCtx, personKeyOf, rowToReceipt, run, text, tx } from "./db.js";
 import { readLegacyPerson } from "./legacy.js";
-import { commitReservation, releaseReservation } from "./reservations.js";
+import { abortEndedPending, commitReservation, releaseReservation } from "./reservations.js";
 import { readTask, registerChunk, registerTask, revokeTask } from "./tasks.js";
 
 export interface JournalEntry {
@@ -49,6 +50,8 @@ export interface PilotStore extends OnlineStoreV1 {
   readonly ephemeralAuditKey: boolean;
   rotateAuditKey(privateKeyJwk: JsonWebKey): void;
   auditPublicKeys(): JsonWebKey[];
+  auditKeys(): PilotAuditKey[];
+  deactivateKeyForIssuer(iss: string, keyId: string): boolean;
   inspect(taskRef: string): PilotInspect | undefined;
   personState(personKey: string): string | undefined;
   seatRemaining(facility: string, slot: string): number | undefined;
@@ -77,9 +80,11 @@ export interface OpenPilotStoreOptions {
   origin?: string;
   authorityId?: string;
   maxNonces?: number;
+  maxNoncesPerTask?: number;
 }
 
 const DEFAULT_MAX_NONCES = 50_000;
+const DEFAULT_MAX_NONCES_PER_TASK = 1_024;
 const DEFAULT_CLEANUP_BATCH = 1024;
 
 function positiveInteger(value: number, message: string): void {
@@ -92,12 +97,24 @@ function openAudit(options?: OpenPilotStoreOptions): { audit: ReturnType<typeof 
   throw new TaskMandateError("CONFIG_INVALID", "audit private key is required");
 }
 
+function resolvePerTask(maxNonces: number, perTask: number | undefined): number {
+  if (perTask === undefined) {
+    const value = Math.min(DEFAULT_MAX_NONCES_PER_TASK, maxNonces - 1);
+    if (!Number.isSafeInteger(value) || value < 1) throw new TaskMandateError("CONFIG_INVALID", "maxNoncesPerTask must be a positive integer below maxNonces");
+    return value;
+  }
+  if (!Number.isSafeInteger(perTask) || perTask < 1 || perTask >= maxNonces) throw new TaskMandateError("CONFIG_INVALID", "maxNoncesPerTask must be a positive integer below maxNonces");
+  return perTask;
+}
+
 export function openPilotStore(filename: string, options?: OpenPilotStoreOptions): PilotStore {
   const maxNonces = options?.maxNonces ?? DEFAULT_MAX_NONCES;
   positiveInteger(maxNonces, "maxNonces must be a positive integer");
+  const maxNoncesPerTask = resolvePerTask(maxNonces, options?.maxNoncesPerTask);
   const opened = openAudit(options);
-  const ctx: PilotCtx = { db: openDatabase(filename), now: options?.now ?? (() => new Date()), filename, clockSkewSec: options?.clockSkewSec ?? 30, audit: opened.audit, origin: options?.origin, authorityId: options?.authorityId, maxNonces };
-  registerAuditKey(ctx, opened.audit);
+  const ctx: PilotCtx = { db: openDatabase(filename), now: options?.now ?? (() => new Date()), filename, clockSkewSec: options?.clockSkewSec ?? 30, audit: opened.audit, origin: options?.origin, authorityId: options?.authorityId, maxNonces, maxNoncesPerTask };
+  // One transaction: the tree size recorded at rotation cannot miss a leaf another process appends meanwhile.
+  tx(ctx.db, () => registerAuditKey(ctx, opened.audit));
   const api: PilotStore = {
     filename,
     get auditPublicKey() {
@@ -109,11 +126,17 @@ export function openPilotStore(filename: string, options?: OpenPilotStoreOptions
     ephemeralAuditKey: opened.ephemeral,
     rotateAuditKey(privateKeyJwk) {
       const next = createAuditSigner(privateKeyJwk);
-      registerAuditKey(ctx, next);
+      tx(ctx.db, () => registerAuditKey(ctx, next));
       ctx.audit = next;
     },
     auditPublicKeys() {
       return listAuditPublicKeys(ctx);
+    },
+    auditKeys() {
+      return listAuditKeys(ctx);
+    },
+    deactivateKeyForIssuer(iss, keyId) {
+      return deactivateKeyForIssuer(ctx, iss, keyId);
     },
     registerTask: (input: RegisterTaskInput) => Promise.resolve(registerTask(ctx, input)),
     registerChunk: (input: RegisterChunkInput) => Promise.resolve(registerChunk(ctx, input)),
@@ -147,6 +170,7 @@ export function openPilotStore(filename: string, options?: OpenPilotStoreOptions
       if (!Number.isSafeInteger(now)) throw new TaskMandateError("CONFIG_INVALID", "cleanup time is invalid");
       ctx.db.prepare("DELETE FROM online_nonces WHERE rowid IN (SELECT rowid FROM online_nonces WHERE expires_at <= ? LIMIT ?)").run(now, batch);
       ctx.db.prepare("DELETE FROM online_chunks WHERE rowid IN (SELECT rowid FROM online_chunks WHERE exp + ? <= ? LIMIT ?)").run(skewSec, now, batch);
+      abortEndedPending(ctx, now, skewSec, batch);
     },
     exportJournal: () => many(ctx.db, "SELECT seq, task_key, generation, revoked_at FROM online_journal ORDER BY seq").map(journalRow),
     holdWrites: (journal) => holdWrites(ctx, journal),
@@ -164,6 +188,25 @@ export function openPilotStore(filename: string, options?: OpenPilotStoreOptions
     close: () => ctx.db.close(),
   };
   return api;
+}
+
+// Key state is global. An issuer may switch off a key only when no other issuer's task uses it, so one
+// issuer's action cannot stop another issuer's delegations. Otherwise the answer is the same as for an unknown key.
+function deactivateKeyForIssuer(ctx: PilotCtx, iss: string, keyId: string): boolean {
+  // One transaction, so a task registered between the check and the update cannot be affected.
+  return tx(ctx.db, () => deactivateInTx(ctx, iss, keyId));
+}
+
+function deactivateInTx(ctx: PilotCtx, iss: string, keyId: string): boolean {
+  const rows = many(ctx.db, "SELECT principal_thumb, agent_key_id, owner_iss, owner_sub FROM online_tasks");
+  const usedBy = (row: Record<string, unknown>) => {
+    const ids = onlineKeyIds({ principalThumb: text(row.principal_thumb), agentKeyId: text(row.agent_key_id), ownerIss: text(row.owner_iss), ownerSub: text(row.owner_sub) });
+    return ids.principal === keyId || ids.agent === keyId || ids.binding === keyId;
+  };
+  const users = rows.filter(usedBy);
+  if (users.length === 0 || users.some((row) => text(row.owner_iss) !== iss)) return false;
+  ctx.db.prepare("INSERT INTO online_keys (key_id, active) VALUES (?, 0) ON CONFLICT(key_id) DO UPDATE SET active = 0").run(keyId);
+  return true;
 }
 
 function journalRow(row: Record<string, unknown>): JournalEntry {

@@ -11,7 +11,7 @@ export function buildPgSchemaStatements(schema?: string): string[] {
     `CREATE TABLE IF NOT EXISTS ${t("tm_nonces")} (nonce TEXT PRIMARY KEY, expires_at BIGINT NOT NULL)`,
     `CREATE TABLE IF NOT EXISTS ${t("tm_actions")} (key TEXT PRIMARY KEY, count INTEGER NOT NULL, expires_at BIGINT NOT NULL)`,
     `CREATE TABLE IF NOT EXISTS ${t("tm_people")} (person_key TEXT PRIMARY KEY, state TEXT NOT NULL)`,
-    `CREATE TABLE IF NOT EXISTS ${t("tm_online_meta")} (id INTEGER PRIMARY KEY CHECK (id = 1), applied_seq BIGINT NOT NULL, writes_open BOOLEAN NOT NULL DEFAULT TRUE, outage BOOLEAN NOT NULL DEFAULT FALSE)`,
+    `CREATE TABLE IF NOT EXISTS ${t("tm_online_meta")} (id INTEGER PRIMARY KEY CHECK (id = 1), applied_seq BIGINT NOT NULL, writes_open BOOLEAN NOT NULL DEFAULT TRUE, outage BOOLEAN NOT NULL DEFAULT FALSE, audit_tree_size BIGINT NOT NULL DEFAULT 0, audit_root_hash TEXT NOT NULL DEFAULT '47DEQpj8HBSa-_TImW-5JCeuQeRkm5NMpJWZG3hSuFU')`,
     `INSERT INTO ${t("tm_online_meta")} (id, applied_seq, writes_open, outage) VALUES (1, 0, TRUE, FALSE) ON CONFLICT (id) DO NOTHING`,
     `CREATE TABLE IF NOT EXISTS ${t("tm_online_tasks")} (
       task_key TEXT PRIMARY KEY,
@@ -37,7 +37,7 @@ export function buildPgSchemaStatements(schema?: string): string[] {
       revoked_at BIGINT
     )`,
     `CREATE TABLE IF NOT EXISTS ${t("tm_online_chunks")} (task_key TEXT NOT NULL, jti TEXT NOT NULL, token_hash TEXT NOT NULL, nbf BIGINT NOT NULL, exp BIGINT NOT NULL, PRIMARY KEY (task_key, jti))`,
-    `CREATE TABLE IF NOT EXISTS ${t("tm_online_nonces")} (nonce TEXT PRIMARY KEY, expires_at BIGINT NOT NULL)`,
+    `CREATE TABLE IF NOT EXISTS ${t("tm_online_nonces")} (nonce TEXT PRIMARY KEY, expires_at BIGINT NOT NULL, task_key TEXT)`,
     `CREATE TABLE IF NOT EXISTS ${t("tm_online_budget")} (task_key TEXT PRIMARY KEY, pending INTEGER NOT NULL, confirmed INTEGER NOT NULL)`,
     `CREATE TABLE IF NOT EXISTS ${t("tm_online_receipts")} (
       task_key TEXT NOT NULL,
@@ -56,7 +56,7 @@ export function buildPgSchemaStatements(schema?: string): string[] {
     `CREATE TABLE IF NOT EXISTS ${t("tm_online_seats")} (facility TEXT NOT NULL, slot TEXT NOT NULL, remaining INTEGER NOT NULL, capacity INTEGER NOT NULL, PRIMARY KEY (facility, slot))`,
     `CREATE TABLE IF NOT EXISTS ${t("tm_online_keys")} (key_id TEXT PRIMARY KEY, active BOOLEAN NOT NULL DEFAULT TRUE)`,
     `CREATE TABLE IF NOT EXISTS ${t("tm_online_journal")} (seq BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY, task_key TEXT NOT NULL, generation INTEGER NOT NULL, revoked_at BIGINT NOT NULL)`,
-    `CREATE TABLE IF NOT EXISTS ${t("tm_online_audit_keys")} (key_id TEXT PRIMARY KEY, public_key_json TEXT NOT NULL, active BOOLEAN NOT NULL DEFAULT TRUE, created_at BIGINT NOT NULL)`,
+    `CREATE TABLE IF NOT EXISTS ${t("tm_online_audit_keys")} (key_id TEXT PRIMARY KEY, public_key_json TEXT NOT NULL, active BOOLEAN NOT NULL DEFAULT TRUE, created_at BIGINT NOT NULL, retired_at_tree_size BIGINT)`,
     `CREATE TABLE IF NOT EXISTS ${t("tm_online_audit_log")} (
       leaf_index BIGINT PRIMARY KEY,
       task_ref TEXT NOT NULL,
@@ -76,6 +76,11 @@ export function buildPgSchemaStatements(schema?: string): string[] {
     )`,
     `CREATE INDEX IF NOT EXISTS idx_tm_online_audit_task ON ${t("tm_online_audit_log")} (task_ref, task_seq)`,
     `CREATE INDEX IF NOT EXISTS idx_tm_online_audit_receipt ON ${t("tm_online_audit_log")} (receipt_id)`,
+    `ALTER TABLE ${t("tm_online_meta")} ADD COLUMN IF NOT EXISTS audit_tree_size BIGINT NOT NULL DEFAULT 0`,
+    `ALTER TABLE ${t("tm_online_meta")} ADD COLUMN IF NOT EXISTS audit_root_hash TEXT NOT NULL DEFAULT '47DEQpj8HBSa-_TImW-5JCeuQeRkm5NMpJWZG3hSuFU'`,
+    `ALTER TABLE ${t("tm_online_nonces")} ADD COLUMN IF NOT EXISTS task_key TEXT`,
+    `CREATE INDEX IF NOT EXISTS idx_tm_online_nonces_task ON ${t("tm_online_nonces")} (task_key, expires_at)`,
+    `ALTER TABLE ${t("tm_online_audit_keys")} ADD COLUMN IF NOT EXISTS retired_at_tree_size BIGINT`,
   );
   return statements;
 }

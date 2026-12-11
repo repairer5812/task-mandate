@@ -27,7 +27,7 @@ describe("production config fails closed", () => {
       expect(explicit.ephemeralAuditKey).toBe(false);
       expect(ephemeral.ephemeralAuditKey).toBe(true);
       expect(createEphemeralAuditSigner().keyId).not.toBe(explicit.auditKeyId);
-      const base = { origin: SITE, authorityId: AUTHORITY, personIssuers: [] as PilotAppOptions["personIssuers"], handlerSecret: "handler-secret-value" };
+      const base = { origin: SITE, authorityId: AUTHORITY, personIssuers: [] as PilotAppOptions["personIssuers"], handlerSecret: "handler-secret-value-0123456789ab" };
       throwsConfig(() => createPilotApp({ ...base, store: explicit, handlerSecret: "" }));
       throwsConfig(() => createPilotApp({ ...base, store: explicit, sessionSecret: "" }));
       throwsConfig(() => createPilotApp({ ...base, store: explicit, sessionSecret: base.handlerSecret }));
@@ -41,7 +41,7 @@ describe("production config fails closed", () => {
       expect(explicit.auditPublicKeys()).toHaveLength(1);
       const allowed = createPilotApp({ ...base, store: ephemeral, allowEphemeralAuditKey: true });
       expect(typeof allowed.cleanup).toBe("function");
-      const matched = createPilotApp({ ...base, store: explicit, auditKey: key.priv, sessionSecret: "session-secret-value" });
+      const matched = createPilotApp({ ...base, store: explicit, auditKey: key.priv, sessionSecret: "session-secret-value-0123456789ab" });
       expect(matched).toBeDefined();
     } finally {
       explicit.close();

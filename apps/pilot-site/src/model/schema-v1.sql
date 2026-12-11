@@ -44,8 +44,11 @@ CREATE TABLE IF NOT EXISTS online_chunks (
 
 CREATE TABLE IF NOT EXISTS online_nonces (
   nonce TEXT PRIMARY KEY,
-  expires_at INTEGER NOT NULL
+  expires_at INTEGER NOT NULL,
+  task_key TEXT
 );
+
+-- idx_online_nonces_task is created in db.ts after task_key is added to a 0.3.0 table.
 
 CREATE TABLE IF NOT EXISTS online_budget (
   task_key TEXT PRIMARY KEY,
@@ -117,5 +120,6 @@ CREATE TABLE IF NOT EXISTS online_audit_keys (
   key_id TEXT PRIMARY KEY,
   public_jwk TEXT NOT NULL,
   active INTEGER NOT NULL,
-  created_at INTEGER NOT NULL
+  created_at INTEGER NOT NULL,
+  retired_at_tree_size INTEGER
 );

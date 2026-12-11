@@ -45,6 +45,8 @@ export interface PgOnlineStoreOptions {
   seats?: Record<string, Record<string, number>> | readonly PgSeatSeed[];
   schema?: string;
   keyPrefix?: string;
+  maxNonces?: number;
+  maxNoncesPerTask?: number;
 }
 
 export interface AuditMeta {
@@ -72,6 +74,7 @@ export interface AuditKeyRecord {
   publicKey: JsonWebKey;
   active: boolean;
   createdAt: number;
+  retiredAtTreeSize?: number;
 }
 
 /** Budget snapshot used by the online conformance harness. */

@@ -2,6 +2,7 @@ import type { Decision, RoutePolicy, Store, VerifierConfig } from "./types.js";
 import { verifyRequest as verifyRequestFull } from "./verify.js";
 
 export { type AuditPinResult, type AuditPinState, verifyPinnedReceipt, verifyPinnedTreeHead } from "./audit-pin.js";
+export { clientAddressKey } from "./client-key.js";
 export { assertVerifierConfig, DEFAULT_CLOCK_SKEW_SEC } from "./config.js";
 export { TaskMandateError, type TaskMandateErrorCode } from "./error.js";
 export { type IssueInput, issueMandate } from "./issue.js";

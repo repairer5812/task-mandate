@@ -25,7 +25,7 @@ Public key identifiers are unpadded base64url-encoded SHA-256 JWK thumbprints as
 
 ## 3. Mandate format
 
-Send the compact SD-JWT VC in the `Agent-Mandate` header. For this profile, send the signed issuer JWT followed by `~`. All claims are in the issuer JWT. The verifier checks that JWT and uses its payload directly. It does not process disclosures or an SD-JWT key-binding JWT.
+Send the compact SD-JWT VC in the `Agent-Mandate` header. For this profile, send the signed issuer JWT followed by `~`. All claims are in the issuer JWT. The verifier checks that JWT and uses its payload directly. It does not process disclosures or an SD-JWT key-binding JWT. A mandate that carries a disclosure or a key-binding JWT, or whose payload has `_sd`, `_sd_alg`, or an array element of the form `{"...": digest}` at any depth, is `MANDATE_MALFORMED`. A claim hidden in a disclosure would otherwise be ignored, including a limit.
 
 The protected JOSE header MUST contain `typ: "dc+sd-jwt"`, `alg: "EdDSA"`, and the principal's public `jwk`. The site verifies the JWT with this key. The `iss` value MUST match the thumbprint of the same key.
 
@@ -106,6 +106,8 @@ A request has a body when its Fetch `Request.body` is non-null. This includes a 
 
 The verifier delegates signature parsing, signature age and expiry checks, and nonce syntax to `web-bot-auth`. It supplies the verifier time, a maximum age of 300 seconds, and `clockSkewSec`. It also checks the tag, the required components, and the 300-second window.
 
+The `tag`, `keyid`, `created`, and `expires` rules match `draft-ietf-webbotauth-httpsig-protocol-01` (October 2026). That draft also requires signers to send a `Signature-Agent` header that points to a key directory. This profile does not require it: the agent key is in the mandate's `cnf.jwk`, so the verifier needs no directory. A caller may set `Signature-Agent` before signing. `signRequest` then covers it, and the verifier accepts the request. The IETF 127 working group minutes (November 2026) say the authors plan to replace the `tag` parameter with a defined signature parameter or a required header. A later release will follow the next revision. The pinned `web-bot-auth` version keeps current deployments unchanged until then.
+
 ## 6. Verification
 
 `verifyRequest(request, config, route, store, now?)` returns a promise for a decision. Mandate, attestation, and nonce TTL calculations use `nowSec = floor(now.getTime() / 1000)`. `now` defaults to the current time. Store operations use the clocks in Section 8.
@@ -136,7 +138,7 @@ Run the checks in this order. The first failure sets the reason code. All failur
 | --- | --- | --- |
 | 1 | The `Agent-Mandate` header is absent. An empty value proceeds to mandate parsing. | `NO_MANDATE` |
 | 2 | A declared `Content-Length` exceeds `maxBodyBytes`, or the value is invalid. | `BODY_TOO_LARGE` |
-| 3 | Mandate parsing, size, header `typ`, claim shape, claim values, or time ordering fails. This includes invalid agent JWKs and missing `tbeg` when required. | `MANDATE_MALFORMED` |
+| 3 | Mandate parsing, size, header `typ`, disclosures (Section 3), claim shape, claim values, or time ordering fails. This includes invalid agent JWKs and missing `tbeg` when required. | `MANDATE_MALFORMED` |
 | 4 | The mandate's principal JWK is missing or invalid, its thumbprint URI differs from `iss`, `alg` differs from `EdDSA`, or the mandate signature is invalid. | `MANDATE_SIG_INVALID` |
 | 5 | `trustedIssuers` is non-empty and lacks the mandate's `iss`. | `ISSUER_NOT_TRUSTED` |
 | 6 | `requirePerson` is true and `pa` is absent. | `PERSON_REQUIRED` |
@@ -159,7 +161,7 @@ Run the checks in this order. The first failure sets the reason code. All failur
 
 The early body check accepts a `Content-Length` value of decimal digits, after trimming, that represents a non-negative safe integer. Other values are treated as over the cap. The verifier checks actual body bytes even with a declared length at or below the cap. It reads a clone and stops when a chunk would exceed the cap. That chunk is discarded. The request body remains available to the application.
 
-The nonce claim uses the signature's nonce string as its key. Its TTL is `max(floor(signatureExpiresMs / 1000) - nowSec + clockSkewSec, 1)` seconds. A nonce is reserved before task matching, action counting, or a person-slot claim. A later denial or refund leaves that nonce reserved until expiry.
+The nonce claim uses the signature's nonce string as its key. Its TTL is `max(floor(signatureExpiresMs / 1000) - nowSec + clockSkewSec + 1, 1)` seconds. The extra second covers the last second in which the signature check still passes. A nonce is reserved before task matching, action counting, or a person-slot claim. A later denial or refund leaves that nonce reserved until expiry.
 
 ### Decision and refunds
 
@@ -177,7 +179,7 @@ A non-allow decision is `{ decision: "challenge" | "deny", code: ReasonCode }`. 
 
 Call `refund()` when verification consumed an action but the action did not happen. It decrements at most once per allow decision and does nothing if no action was consumed. A second call does not retry a failed refund. The nonce and the person slot stay in place.
 
-The `@task-mandate/hono` middleware `taskMandate` requires a store and accepts an optional `now: () => Date`. Each protected route can supply a route policy. It exposes the allow decision as `c.get("mandate")`. It returns a non-allow decision as JSON with status 401 for `challenge` and 403 for `deny`. It refunds the action if the downstream response is outside 200 through 299 or if the downstream handler throws. It rethrows a handler exception after the refund succeeds.
+The `@task-mandate/hono` middleware `taskMandate` requires a store and accepts an optional `now: () => Date`. Each protected route can supply a route policy. It exposes the allow decision as `c.get("mandate")`. It returns a non-allow decision as JSON with status 401 for `challenge` and 403 for `deny`. It refunds the action if the downstream response status is 400 or higher, below 200, or if the downstream handler throws. A 3xx response counts as a completed action and is not refunded. It rethrows a handler exception after the refund succeeds.
 
 ## 7. Action counting and one-per-person
 
@@ -194,7 +196,7 @@ With `onePerPerson` enabled, every request that reaches the slot check must clai
 | Field | Value |
 | --- | --- |
 | `personKey` | Attestation `iss + "\u0000" + sub`, with a literal NUL separator. |
-| `taskKey` | The action counter key, even when the route does not count actions. |
+| `taskKey` | The action counter key, a NUL, and the canonical JSON of the mandate's `task` (object keys sorted). It is used even when the route does not count actions. Two mandates with one `tid` and different tasks have different slot keys, so the second is `superseded`. |
 | `agentKeyId` | Agent key thumbprint. |
 | `taskBegin` | `tbeg ?? iat`, in Unix seconds. |
 | `expiresAt` | `(tend ?? exp) + clockSkewSec`, in Unix seconds. |
@@ -250,9 +252,15 @@ A `LeasePlan` contains `taskId`, `start`, `end`, and `chunkSec`. For successive 
 
 Stopping renewal leaves the last issued chunk usable until the site's expiry check fails. On a common clock, the maximum time from stopping renewal to that boundary is `chunkSec + clockSkewSec`. For the CLI's default 600-second chunk and the verifier's default 30-second skew, the bound is 630 seconds. It applies to new verification decisions. It does not terminate work already admitted. There is no online mandate or person-attestation revocation check.
 
-The `tm` CLI in `@task-mandate/cli` supports `keygen`, `issue`, `inspect`, `delegate`, `run`, `list`, `stop`, and mock issuer commands under `idp`. `keygen` writes a private JWK and a sibling `.pub.json` file. `inspect` reports whether the mandate shape and signature pass and displays the remaining time.
+The `tm` CLI in `@task-mandate/cli` supports `keygen`, `issue`, `inspect`, `delegate`, `run`, `list`, `stop`, and mock issuer commands under `idp`. `keygen` writes a private JWK and a sibling `.pub.json` file, both with mode 0600. It fails when either file exists. `idp keygen` fails when its output file exists. With `--force`, both commands replace the files. A key file that is not valid JSON is reported by file name, without its contents. `inspect` reports whether the mandate shape and signature pass and displays the remaining time.
 
-`delegate` issues the first chunk and stores task state under `TM_HOME`, which defaults to `~/.task-mandate`. `run` checks renewal every 30 seconds by default and rereads the attestation file on each issuance if configured. The output file is replaced by rename before the state record is updated. `stop` writes a stop marker, waits for the task lock, and reads the output mandate's expiry for display. The displayed time is the raw `exp` in ISO 8601, without verifier skew.
+`issue` and `delegate` take `--profile v0` or `--profile v1`. The default is v0. `issue --profile v1` with `--max-actions` adds a random task ID and sets the task end to the mandate's `exp`. `delegate` always sets the task ID, task begin, and task end, and its task record keeps the profile for later chunks. Both commands refuse a `--task` or `--resource` value that contains U+0000 through U+001F, or U+007F through U+009F.
+
+`delegate` issues the first chunk and stores task state under `TM_HOME`, which defaults to `~/.task-mandate`. A `TM_HOME` that already exists keeps its mode. A `TM_HOME` that the CLI creates, and each task directory, get mode 0700. The task directory holds `task.json`, the agent public key, and a copy of the principal private JWK in `principal.jwk` with mode 0600. `run` signs later chunks with that copy. `stop` deletes it. `run` deletes it when the task ends as stopped or finished. If the task ends while no `run` process is active, the copy stays until `stop` or `run` is called for that task. The file named by `--principal-key` is not changed. A file mode does not separate processes of one OS account: while the copy exists, any program running as that account, including the agent, can read it and sign mandates with the principal key.
+
+`run` checks renewal every 30 seconds by default. If the task has an attestation file, `run` rereads it on each issuance and issues no chunk unless the attestation's `aud` is the task site, its `sub` equals the `sub` of the first chunk, and its `cnf.jwk` is the principal public key. The CLI compares these claims only. The site verifies the attestation signature. The output file is replaced by rename before the state record is updated. `stop` writes a stop marker, deletes the key copy, waits for the task lock, and prints the current chunk expiry from `task.json`. The displayed time is the raw `exp` in ISO 8601, without verifier skew.
+
+The task lock is a `lock` directory in the task directory. A lock whose holder process has exited is removed by one waiter at a time. A command that has waited more than 5 seconds prints `waiting for lock held by pid <pid>` to stderr once.
 
 ## 10. Agent behavior
 
@@ -260,7 +268,7 @@ The `tm` CLI in `@task-mandate/cli` supports `keygen`, `issue`, `inspect`, `dele
 
 `mandatedFetch(input, init, options)` takes a string or URL. Before sending, it checks the mandate's shape and issuer signature, and compares `aud` with the request URL's origin. It refuses to send when `floor(nowMs / 1000) >= exp + 30`, the same boundary a verifier with the default skew uses. The agent check has no site trust, attestation, route, start time, or state policy. The request uses `redirect: "manual"`.
 
-`signRequest(request, options)` signs without verifying the mandate claims, audience, expiry, or key binding. It replaces the mandate header and computes a new digest if a body is present. It rejects a body above 2097152 bytes by default. It stops reading when a chunk would exceed the cap. The optional `maxBodyBytes` changes the signing cap. `mandatedFetch` uses the default signing cap.
+`signRequest(request, options)` signs without verifying the mandate claims, audience, expiry, or key binding. It replaces the mandate header and computes a new digest if a body is present. It rejects a body above 2097152 bytes by default. It stops reading when a chunk would exceed the cap. The optional `maxBodyBytes` changes the signing cap. `mandatedFetch` uses the default signing cap. The request that `signRequest` returns keeps the input request's abort signal and uses `redirect: "manual"`, so `mandatedFetch` honors a `signal` in `init`.
 
 ## 11. Error model
 
@@ -309,7 +317,7 @@ pnpm test:worker
 
 ## 15. Pilot online profile
 
-Sections 1 through 14 still describe `urn:task-mandate:v0`. This section does not add revocation, receipts, or a new reason code to the v0 verifier, the v0 `Store`, the v0 reason-code list, Hono's non-2xx refund, CLI `tm stop`, or the presentation demo. `tm stop` remains a local renewal stop.
+Sections 1 through 14 still describe `urn:task-mandate:v0`. This section does not add revocation, receipts, or a new reason code to the v0 verifier, the v0 `Store`, the v0 reason-code list, Hono's refund rule, CLI `tm stop`, or the presentation demo. `tm stop` remains a local renewal stop.
 
 The M1 pilot profile is `urn:task-mandate:pilot:online:1`. Its signed claims, `OnlineStoreV1` methods, check order, and HTTP errors are specified in [profiles/online-v1.md](profiles/online-v1.md). A v0 verifier returns `MANDATE_MALFORMED` for that `vct`. Injecting a v0 `Store` into the pilot path is `CONFIG_INVALID` before any request is judged.
 
@@ -323,7 +331,7 @@ The hand-written pilot expectations live in `vectors/online-v1/expectations.json
 
 Issue a v1 mandate with `issueMandate({ profile: "v1" })`. The default remains v0. When `limits` is set, v1 issuance requires a non-empty `taskId` and a `taskEnd`. The signed claims use the same names as v0. The `vct` is the only wire difference, plus the presence of `tid` and `tend` whenever `limits` is present.
 
-After check 19, and before check 20, the verifier runs these checks. The first failure is the result. V1 applies to every mandate. V2 through V4 apply only when the mandate profile is v1.
+After check 19, and before check 20, the verifier runs these checks. The first failure is the result. V1 applies to every mandate. V2 through V5 apply only when the mandate profile is v1.
 
 | Order | Condition | Code |
 | --- | --- | --- |
@@ -331,9 +339,10 @@ After check 19, and before check 20, the verifier runs these checks. The first f
 | V2 | `limits` is present and the route has no `requireTask`. | `LIMITS_UNBOUND` |
 | V3 | `task.params` is present, including an empty object, and the route has no `checkParams`. | `PARAMS_UNCHECKED` |
 | V4 | `checkParams` returns a value other than `true`. | `TASK_NOT_ALLOWED` |
+| V5 | `task.resource` is present, the route has `requireTask`, and `requireTask.resource` is absent. The signed resource would never be compared. | `RESOURCE_UNCHECKED` |
 
 `checkParams(params, request)` runs only for v1. It may be synchronous or return a promise. A thrown checker is not turned into a reason code. A passing checker is followed by the normal action count. A v1 mandate without `limits` still verifies on a route that has no `requireTask`. A v1 mandate without `task.params` does not call `checkParams`.
 
 These checks do not merge counters for different `tid` values. They do not make `requireTask` mandatory on every route. They do not change Hono's refund rule.
 
-A route that omits `requireProfile` still accepts a v0 mandate, and that mandate skips V2 through V4. Set `requireProfile` to `"v1"` to reject any other profile with `PROFILE_MISMATCH` before the action count. The allow result does not include the profile. A task type mismatch remains `TASK_NOT_ALLOWED` and is checked first.
+A route that omits `requireProfile` still accepts a v0 mandate, and that mandate skips V2 through V5. Set `requireProfile` to `"v1"` to reject any other profile with `PROFILE_MISMATCH` before the action count. The allow result does not include the profile. A task type mismatch remains `TASK_NOT_ALLOWED` and is checked first.

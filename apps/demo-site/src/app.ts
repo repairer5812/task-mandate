@@ -1,4 +1,4 @@
-import { assertVerifierConfig, type RoutePolicy, type Store, type VerifierConfig } from "@task-mandate/core";
+import { assertVerifierConfig, clientAddressKey, type RoutePolicy, type Store, type VerifierConfig } from "@task-mandate/core";
 import { type MandateEnv, taskMandate } from "@task-mandate/node";
 import { Hono } from "hono";
 import { DEMO_BODY_LIMIT, readBodyWithin } from "./body-limit.js";
@@ -41,7 +41,7 @@ interface DemoBase {
   minSwitchSec?: number;
 }
 
-export type DemoOptions = DemoBase & { seats?: Record<string, number>; seatBook?: SeatBook; civilLog?: CivilLog; civilAudit?: CivilAudit; civilLimiter?: CivilLimiter; reserveLimiter?: CivilLimiter; reserveBodyLimit?: number; sim?: SimOptions };
+export type DemoOptions = DemoBase & { seats?: Record<string, number>; seatBook?: SeatBook; civilLog?: CivilLog; civilAudit?: CivilAudit; civilLimiter?: CivilLimiter; reserveLimiter?: CivilLimiter; reserveBodyLimit?: number; civilProfile?: "v1"; sim?: SimOptions };
 
 function verifierConfig(options: DemoOptions): VerifierConfig {
   return {
@@ -86,8 +86,7 @@ export function createApp(options: DemoOptions): Hono<MandateEnv> {
   app.post(
     "/reserve",
     async (c, next) => {
-      const ip = c.req.header("cf-connecting-ip");
-      const allowed = await reserveLimiter.hit(`reserve:${ip === undefined || ip === "" ? "unknown" : ip}`, now());
+      const allowed = await reserveLimiter.hit(`reserve:${clientAddressKey(c.req.header("cf-connecting-ip"))}`, now());
       if (!allowed) return c.json({ error: "rate-limited" }, 429);
       await next();
     },
@@ -127,7 +126,17 @@ export function createApp(options: DemoOptions): Hono<MandateEnv> {
     },
   );
   // Rate limiting is opt-in. Tests send more applications than the public limit allows.
-  mountCivil(app, { mandate, origin: options.origin, civilLog: options.civilLog ?? memoryCivilLog(), ...(options.civilLimiter ? { civilLimiter: options.civilLimiter } : {}), ...(options.civilAudit ? { civilAudit: options.civilAudit } : {}), now });
+  mountCivil(app, {
+    mandate,
+    origin: options.origin,
+    civilLog: options.civilLog ?? memoryCivilLog(),
+    ...(options.civilLimiter ? { civilLimiter: options.civilLimiter } : {}),
+    ...(options.civilAudit ? { civilAudit: options.civilAudit } : {}),
+    ...(options.personIssuers ? { personIssuers: options.personIssuers } : {}),
+    ...(options.requirePerson !== undefined ? { requirePerson: options.requirePerson } : {}),
+    ...(options.civilProfile ? { requireProfile: options.civilProfile } : {}),
+    now,
+  });
   mountSim(app, { origin: options.origin, now, sim: options.sim ?? {} });
   return app;
 }

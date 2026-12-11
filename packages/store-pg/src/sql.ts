@@ -88,7 +88,7 @@ async function runTx<T>(pool: PgPoolLike, beginSql: string, run: (client: PgClie
 }
 
 export function withTx<T>(pool: PgPoolLike, run: (client: PgClientLike) => Promise<T>): Promise<T> {
-  return runTx(pool, "BEGIN", run);
+  return runTx(pool, "BEGIN ISOLATION LEVEL READ COMMITTED", run);
 }
 
 export function withReadTx<T>(pool: PgPoolLike, run: (client: PgClientLike) => Promise<T>): Promise<T> {

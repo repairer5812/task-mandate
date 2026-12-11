@@ -15,7 +15,7 @@ import { mountChunks } from "./routes/chunks.js";
 import { mountKeys } from "./routes/keys.js";
 import { mountReservations } from "./routes/reservations.js";
 import { mountTasks } from "./routes/tasks.js";
-import type { PilotRuntime } from "./runtime.js";
+import { type PilotRuntime, rateBlocked } from "./runtime.js";
 import { createAuditSigner } from "./store/audit.js";
 import type { PilotStore } from "./store/online-store.js";
 
@@ -42,10 +42,18 @@ export interface PilotAppOptions {
   cleanupIntervalSec?: number;
 }
 
+const MIN_SECRET_CHARS = 32;
+
+function assertSecret(value: string, message: string): void {
+  if (value.length < MIN_SECRET_CHARS) throw new TaskMandateError("CONFIG_INVALID", message);
+}
+
 function assertPilotAppOptions(options: PilotAppOptions): void {
   if (typeof options.handlerSecret !== "string" || options.handlerSecret.length === 0) throw new TaskMandateError("CONFIG_INVALID", "handler secret is required");
+  assertSecret(options.handlerSecret, "handler secret must be at least 32 characters");
   if (options.sessionSecret !== undefined) {
     if (typeof options.sessionSecret !== "string" || options.sessionSecret.length === 0) throw new TaskMandateError("CONFIG_INVALID", "session secret is empty");
+    assertSecret(options.sessionSecret, "session secret must be at least 32 characters");
     if (sameSecret(options.sessionSecret, options.handlerSecret)) throw new TaskMandateError("CONFIG_INVALID", "session secret must differ from the handler secret");
   }
   if (options.allowTestAuth === true && options.sessionSecret === undefined) throw new TaskMandateError("CONFIG_INVALID", "session secret is required when test auth is enabled");
@@ -82,13 +90,15 @@ export function createPilotApp(options: PilotAppOptions): Hono & { cleanup(nowSe
     rateLimitKey: options.rateLimitKey ?? defaultRateLimitKey,
   };
   const app = new Hono();
+  // Any uncaught error means the site could not confirm state. Answer in the pilot error format and refuse the write.
+  app.onError((_error, c) => pilotError(c, "STATUS_UNAVAILABLE"));
   app.use("*", async (c, next) => {
     const requestId = crypto.randomUUID();
     rememberRequestId(c.req.raw, requestId);
     await next();
     if (options.onLog) options.onLog(await logEntry(c, requestId));
   });
-  app.get("/.well-known/task-mandate", (c) => c.json(discoveryDocument(options.origin, options.authorityId, options.store.auditPublicKeys())));
+  app.get("/.well-known/task-mandate", (c) => c.json(discoveryDocument(options.origin, options.authorityId, options.store.auditPublicKeys(), options.store.auditKeys())));
   app.get("/pilot", (c) => {
     const nonce = cspNonce();
     c.header("Content-Security-Policy", `default-src 'none'; script-src 'self' 'nonce-${nonce}'; style-src 'self' 'nonce-${nonce}'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'`);
@@ -103,7 +113,9 @@ export function createPilotApp(options: PilotAppOptions): Hono & { cleanup(nowSe
   const legacy = memoryStore({ now });
   app.post(
     "/v0/reserve",
-    async (_context, next) => {
+    async (c, next) => {
+      const blocked = await rateBlocked(c, runtime);
+      if (blocked) return blocked;
       options.onLegacy?.();
       await next();
     },

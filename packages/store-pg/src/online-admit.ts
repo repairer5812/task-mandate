@@ -28,12 +28,21 @@ export function admit(ctx: OnlineCtx, input: AdmitInput): Promise<OnlineResult<O
 
       const nonce = pref(ctx.prefix, input.nonce);
       await advisoryLock(client, nonceLock(ctx, nonce));
+      const nonceRow = await one(client, `SELECT expires_at FROM ${ctx.tables.nonces} WHERE nonce = $1`, [nonce]);
+      if (nonceRow && num(nonceRow.expires_at) > now) return onlineFail("REPLAY");
+      const taskLive = await one(client, `SELECT COUNT(*)::bigint AS n FROM ${ctx.tables.nonces} WHERE task_key = $1 AND expires_at > $2`, [key, now]);
+      if ((taskLive ? num(taskLive.n) : 0) >= ctx.maxNoncesPerTask) return onlineFail("LIMIT_EXCEEDED");
+      const live = await one(client, `SELECT COUNT(*)::bigint AS n FROM ${ctx.tables.nonces} WHERE expires_at > $1`, [now]);
+      const total = await one(client, `SELECT COUNT(*)::bigint AS n FROM ${ctx.tables.nonces}`);
+      const liveCount = live ? num(live.n) : 0;
+      const totalCount = total ? num(total.n) : 0;
+      if (liveCount >= ctx.maxNonces || (nonceRow === undefined && totalCount >= ctx.maxNonces)) return onlineFail("STATUS_UNAVAILABLE");
       const claimed = await client.query(
-        `INSERT INTO ${ctx.tables.nonces} AS stored (nonce, expires_at) VALUES ($1, $2)
-         ON CONFLICT (nonce) DO UPDATE SET expires_at = EXCLUDED.expires_at
-         WHERE stored.expires_at <= $3
+        `INSERT INTO ${ctx.tables.nonces} AS stored (nonce, expires_at, task_key) VALUES ($1, $2, $3)
+         ON CONFLICT (nonce) DO UPDATE SET expires_at = EXCLUDED.expires_at, task_key = EXCLUDED.task_key
+         WHERE stored.expires_at <= $4
          RETURNING stored.nonce`,
-        [nonce, now + Math.max(input.nonceTtlSec, 1), now],
+        [nonce, now + Math.max(input.nonceTtlSec, 1), key, now],
       );
       if (claimed.rows.length !== 1) return onlineFail("REPLAY");
 
@@ -42,6 +51,8 @@ export function admit(ctx: OnlineCtx, input: AdmitInput): Promise<OnlineResult<O
         if (text(existing.content_hash) !== input.contentHash) return onlineFail("IDEMPOTENCY_CONFLICT");
         return finish(rowToReceipt(existing, task.taskRef));
       }
+      const attempts = await one(client, `SELECT COUNT(*)::bigint AS n FROM ${ctx.tables.receipts} WHERE task_key = $1`, [key]);
+      if ((attempts ? num(attempts.n) : 0) >= task.bound.maxActions * 8) return onlineFail("LIMIT_EXCEEDED");
       const budget = await one(client, `SELECT pending, confirmed FROM ${ctx.tables.budget} WHERE task_key = $1 FOR UPDATE`, [key]);
       const pending = budget ? num(budget.pending) : 0;
       const confirmed = budget ? num(budget.confirmed) : 0;

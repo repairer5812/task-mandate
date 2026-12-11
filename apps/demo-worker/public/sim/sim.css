@@ -171,8 +171,9 @@ body{min-height:100vh;min-height:100svh;display:flex;flex-direction:column;overf
 .reject-btn:hover{background:var(--crimson);color:var(--paper)}
 
 /* Receipt uses the same design as civil.html. */
-.feed{list-style:none;display:flex;flex-direction:column;gap:8px;overflow:hidden}
-.slip{background:var(--paper);border:1px solid var(--rule);display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;align-items:center;gap:12px;padding:10px 14px;min-height:76px}
+/* The feed and its receipts keep their full height. When they do not fit, .result-panel scrolls. */
+.feed{list-style:none;display:flex;flex-direction:column;gap:8px;overflow:hidden;flex-shrink:0}
+.slip{background:var(--paper);border:1px solid var(--rule);display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;align-items:center;gap:12px;padding:10px 14px;min-height:76px;flex-shrink:0}
 .slip.is-latest{outline:4px solid var(--crimson);outline-offset:-4px}
 .slip-no{display:flex;flex-direction:column;font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:18px;font-weight:700;color:var(--ink);padding-right:12px;border-right:2px dashed var(--rule);line-height:1.15}
 .slip-no small{font-family:var(--font);font-size:12px;font-weight:600;color:var(--ink-2)}
@@ -186,7 +187,7 @@ body{min-height:100vh;min-height:100svh;display:flex;flex-direction:column;overf
 .stamp.is-awaiting{opacity:0}
 .is-deny .stamp{color:var(--crimson)}
 .is-pass .stamp{color:var(--green);border-style:double;border-width:6px}
-.slip-folded{background:var(--paper);border:1px solid var(--rule);padding:8px 14px;font-size:15px;font-weight:700;color:var(--ink-2);text-align:center}
+.slip-folded{background:var(--paper);border:1px solid var(--rule);padding:8px 14px;font-size:15px;font-weight:700;color:var(--ink-2);text-align:center;flex-shrink:0}
 
 /* Seven-step strip and one caption line under the stage. */
 .steps-section{display:flex;flex-direction:column;gap:12px}

@@ -1,10 +1,12 @@
-import type { RateLimiter } from "@task-mandate/core";
+import { clientAddressKey, type RateLimiter } from "@task-mandate/core";
 import type { Context } from "hono";
 
-/** `cf-connecting-ip` when it is present and non-empty, otherwise `unknown`. */
+/**
+ * `cf-connecting-ip` through `clientAddressKey`: IPv4 as is, IPv6 as its /64, `unknown` when absent.
+ * Trust this header only behind Cloudflare. Elsewhere a client can set it, so pass your own `rateLimitKey`.
+ */
 export function defaultRateLimitKey(c: Context): string {
-  const ip = c.req.header("cf-connecting-ip");
-  return ip ? ip : "unknown";
+  return clientAddressKey(c.req.header("cf-connecting-ip"));
 }
 
 /** Whether this request may spend signature and store work. A missing limiter allows it. */

@@ -45,7 +45,9 @@ if (mode === "hold" && filename) {
   db.close();
 } else if (mode === "commit" && filename && extra) {
   process.stdin.unref();
-  const store = openPilotStore(filename, { allowEphemeralAuditKey: true, now: () => NOW });
+  // Processes of one site share the audit key. A different key would retire the parent's key on open.
+  const shared = process.env.TM_TEST_AUDIT_KEY;
+  const store = openPilotStore(filename, shared ? { auditKey: JSON.parse(shared) as JsonWebKey, now: () => NOW } : { allowEphemeralAuditKey: true, now: () => NOW });
   const result = await store.commitReservation({ receiptId: extra });
   say(JSON.stringify({ pid: process.pid, ok: result.ok, status: result.ok ? result.value.status : null, code: result.ok ? null : result.code }));
   store.close();

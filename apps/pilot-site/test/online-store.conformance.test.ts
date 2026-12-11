@@ -1,3 +1,4 @@
+import { generateKeyPairSync } from "node:crypto";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -34,8 +35,10 @@ defineOnlineStoreConformance("pilot sqlite", async (options?: { maxActions?: num
   const filename = join(mkdtempSync(join(tmpdir(), "pilot-store-")), "state.sqlite");
   let now = T0 + 100;
   const clock = () => new Date(now * 1000);
-  const left = openPilotStore(filename, { now: clock, clockSkewSec: 30, allowEphemeralAuditKey: true });
-  const right = openPilotStore(filename, { now: clock, clockSkewSec: 30, allowEphemeralAuditKey: true });
+  // Two handles on one database share one audit key, as processes of one site do. A second key would retire the first.
+  const auditKey = generateKeyPairSync("ed25519").privateKey.export({ format: "jwk" }) as JsonWebKey;
+  const left = openPilotStore(filename, { now: clock, clockSkewSec: 30, auditKey });
+  const right = openPilotStore(filename, { now: clock, clockSkewSec: 30, auditKey });
   const maxActions = options?.maxActions ?? 3;
   const owner = { kind: "owner" as const, iss: "https://idp.example", sub: "owner-sub" };
   const taskA = bound("task-a", T0, maxActions);

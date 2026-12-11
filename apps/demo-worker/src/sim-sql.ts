@@ -39,6 +39,7 @@ export function hitSimWindow(sql: Sql, table: SimWindow, storedKey: string, nowM
   const row = one(sql, `SELECT window_start, count FROM ${table} WHERE client_key = ?`, storedKey);
   const current = row ? { startMs: num(row.window_start), count: num(row.count) } : undefined;
   const next = advanceCivilWindow(current, nowMs, limit, windowSec);
+  if (!next.allowed && current && current.count > limit) return false;
   sql.exec(`INSERT INTO ${table} (client_key, window_start, count) VALUES (?, ?, ?) ON CONFLICT(client_key) DO UPDATE SET window_start = excluded.window_start, count = excluded.count`, storedKey, next.row.startMs, next.row.count);
   return next.allowed;
 }

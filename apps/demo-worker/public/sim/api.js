@@ -48,6 +48,12 @@ function readJwtPayload(token) {
   }
 }
 
+// The desk takes profile v1 only. v1 with limits needs a task id and a task end. The person slot also needs a task begin.
+function issueApplyMandate({ principalKey, agentPublicKey, service, maxActions, durationSec, now, personAttestation }) {
+  const taskEnd = new Date((Math.floor(now.getTime() / 1000) + durationSec) * 1000);
+  return issueMandate({ profile: "v1", principalKey, agentPublicKey, audience: window.location.origin, task: { type: "apply", resource: service }, limits: { maxActions }, taskId: crypto.randomUUID(), taskBegin: now, taskEnd, durationSec, now, personAttestation });
+}
+
 export async function requestInterpret(text) {
   const headers = { "content-type": "application/json" };
   const presenterCode = getPresenterCode();
@@ -92,7 +98,7 @@ export async function createDelegationSession(interpreted) {
   const maxChunkSec = Math.max(1, attExp - nowSec);
   const effectiveDurationSec = Math.min(interpreted.durationSec, maxChunkSec);
 
-  const mandate = await issueMandate({ principalKey: principal.priv, agentPublicKey: agent.pub, audience: window.location.origin, task: { type: "apply", resource: interpreted.service }, limits: { maxActions: interpreted.maxActions }, durationSec: effectiveDurationSec, now, personAttestation: attestation });
+  const mandate = await issueApplyMandate({ principalKey: principal.priv, agentPublicKey: agent.pub, service: interpreted.service, maxActions: interpreted.maxActions, durationSec: effectiveDurationSec, now, personAttestation: attestation });
 
   return { principal, agent, attestation, issuer, mandate, service: interpreted.service, title: interpreted.title || resolveServiceTitle(interpreted.service), durationSec: effectiveDurationSec, maxActions: interpreted.maxActions, used: 0 };
 }
@@ -104,8 +110,7 @@ async function issueOneShot(session) {
   const claims = readJwtPayload(attested.attestation);
   const attExp = claims && typeof claims.exp === "number" ? claims.exp : nowSec + 600;
   const durationSec = Math.max(1, Math.min(600, attExp - nowSec));
-  const mandate = await issueMandate({ principalKey: session.principal.priv, agentPublicKey: session.agent.pub, audience: window.location.origin, task: { type: "apply", resource: session.service }, limits: { maxActions: 1 }, durationSec, now, personAttestation: attested.attestation });
-  return mandate;
+  return issueApplyMandate({ principalKey: session.principal.priv, agentPublicKey: session.agent.pub, service: session.service, maxActions: 1, durationSec, now, personAttestation: attested.attestation });
 }
 
 async function sendSignedOrPlainApply(service, signOpts) {
@@ -167,7 +172,7 @@ export async function runApplyScenario(scenarioId, session) {
   if (scenarioId === "expired") {
     const endedAt = new Date(Date.now() - 3600_000);
     const issuedAt = new Date(endedAt.getTime() - 600_000);
-    const expiredMandate = await issueMandate({ principalKey: session.principal.priv, agentPublicKey: session.agent.pub, audience: window.location.origin, task: { type: "apply", resource: session.service }, limits: { maxActions: 1 }, durationSec: 600, now: issuedAt, personAttestation: session.attestation });
+    const expiredMandate = await issueApplyMandate({ principalKey: session.principal.priv, agentPublicKey: session.agent.pub, service: session.service, maxActions: 1, durationSec: 600, now: issuedAt, personAttestation: session.attestation });
     return sendSignedOrPlainApply(session.service, { mandate: expiredMandate, agentKey: session.agent.priv });
   }
   if (scenarioId === "no-mandate") {

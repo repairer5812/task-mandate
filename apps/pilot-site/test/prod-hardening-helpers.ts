@@ -81,11 +81,13 @@ function ownerNode(): OwnerNode {
   return node;
 }
 
-export function installDocument(): { nodes: Map<string, OwnerNode>; restore: () => void } {
+export function installDocument(pageOrigin: string = SITE): { nodes: Map<string, OwnerNode>; restore: () => void } {
   const nodes = new Map<string, OwnerNode>();
   for (const id of ["live", "audit-status", "receipts", "session", "taskRef", "revoke", "lookup", "state-stop", "state-revoked", "state-confirmed", "state-unknown"]) nodes.set(id, ownerNode());
   const previousDocument = globalThis.document;
   const previousFetch = globalThis.fetch;
+  const scope = globalThis as unknown as { location?: { origin: string } };
+  const previousLocation = scope.location;
   globalThis.document = {
     querySelector(selector: string) {
       return selector.startsWith("#") ? (nodes.get(selector.slice(1)) ?? null) : null;
@@ -94,11 +96,14 @@ export function installDocument(): { nodes: Map<string, OwnerNode>; restore: () 
       return ownerNode();
     },
   } as unknown as Document;
+  // 0.4.0: the owner script compares the signed origin with `location.origin`.
+  scope.location = { origin: pageOrigin };
   return {
     nodes,
     restore() {
       globalThis.document = previousDocument;
       globalThis.fetch = previousFetch;
+      scope.location = previousLocation;
     },
   };
 }

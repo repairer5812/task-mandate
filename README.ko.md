@@ -5,7 +5,7 @@
 
 task-mandate는 기존 표준을 묶은 프로파일이다. 위임장은 SD-JWT VC로 만들고, 요청마다 IETF Web Bot Auth 태그를 붙인 RFC 9421 HTTP 메시지 서명을 단다. 키는 Ed25519다. 여기에 헤더 하나와 클레임 몇 개를 더했고, 그 목록은 명세에 있다.
 
-상태: 실험용 연구 코드, 버전 0.3이다. 실제 서비스용이 아니다. 코드는 자동 검토만 거쳤다.
+상태: 실험용 연구 코드, 버전 0.4다. 실제 서비스용이 아니다. 코드는 자동 검토만 거쳤다.
 
 - 명세: [docs/SPEC.ko.md](docs/SPEC.ko.md) (영어 원문: [docs/SPEC.md](docs/SPEC.md))
 - 연동: [docs/INTEGRATION.ko.md](docs/INTEGRATION.ko.md) (영어: [docs/INTEGRATION.md](docs/INTEGRATION.md))
@@ -23,8 +23,8 @@ task-mandate는 기존 표준을 묶은 프로파일이다. 위임장은 SD-JWT 
 ## 설치
 
 ```bash
-npm i @task-mandate/core @task-mandate/agent
-npm i @task-mandate/hono   # Hono 서버용
+npm i --ignore-scripts @task-mandate/core @task-mandate/agent
+npm i --ignore-scripts @task-mandate/hono   # Hono 서버용
 ```
 
 ## 빠른 시작
@@ -104,7 +104,7 @@ const second = await app.request(await signRequest(reserve(), { mandate, agentKe
 console.log(first.status, second.status); // 200 403 (LIMIT_EXCEEDED)
 ```
 
-미들웨어는 challenge(기본값은 `NO_MANDATE`)이면 401, deny이면 403을 반환한다. 핸들러가 2xx가 아닌 상태 코드를 반환하거나 예외를 던지면 행동 횟수를 되돌린다.
+미들웨어는 challenge(기본값은 `NO_MANDATE`)이면 401, deny이면 403을 반환한다. 핸들러가 4xx나 5xx를 반환하거나 예외를 던지면 행동 횟수를 되돌린다. 3xx는 행동이 끝난 것으로 본다.
 
 ## 패키지
 
@@ -136,13 +136,17 @@ console.log(first.status, second.status); // 200 403 (LIMIT_EXCEEDED)
 | `TASK_NOT_ALLOWED` | 과업이 경로와 맞지 않는다. |
 | `LIMIT_EXCEEDED` | 남은 행동 횟수가 없다. |
 | `SUPERSEDED` | 진행 중인 다른 과업이 이 사람의 사람 칸을 차지하고 있다([명세 7절](docs/SPEC.ko.md#7-행동-횟수-집계와-사람별-제한) 참고). |
+| `PROFILE_MISMATCH` | 경로가 v1 프로파일을 요구하는데 위임장이 다른 프로파일이다. |
+| `LIMITS_UNBOUND`, `PARAMS_UNCHECKED`, `RESOURCE_UNCHECKED` | v1 위임장의 횟수 제한, 매개변수, 자원을 경로가 확인하지 않는다([명세 16절](docs/SPEC.ko.md#16-프로파일-v1) 참고). |
 
 ## 배포 전 확인 사항
 
 - 행동 횟수 제한과 과업 검사는 `requireTask`를 설정한 경로에만 적용된다. 이 설정이 없는 경로는 어떤 과업이든 받아들이고 행동 횟수도 세지 않는다.
 - `trustedIssuers`는 기본적으로 비어 있다. 이때는 유효한 위임장이면 어느 키로 발급했든 받아들인다. 이 검증으로는 요청을 보낸 에이전트가 위임장에 적힌 에이전트인지만 확인할 수 있다. 위임장을 확인된 사람과 연결하려면 `trustedIssuers`나 `requirePerson`을 설정한다.
+- Hono 요청 제한기는 기본으로 `cf-connecting-ip`를 키로 쓴다. 이 헤더를 믿을 수 있는 곳은 Cloudflare 뒤뿐이다. 다른 프록시 뒤에서는 `rateLimitKey`를 넘긴다.
 - `memoryStore()`는 한 프로세스 안에만 존재한다. 인스턴스를 여러 개 실행하려면 `@task-mandate/store-conformance`를 통과한 `Store`를 공유해야 한다.
 - 웹사이트는 본인 키와 에이전트 키의 썸프린트를 볼 수 있다. 여러 웹사이트에 걸친 요청이 서로 연결되지 않게 하려면 웹사이트마다 다른 키를 쓴다.
+- `tm delegate`는 `tm stop`을 실행하거나 `tm run`이 과업을 끝낼 때까지 본인 개인 키의 사본을 `TM_HOME` 아래에 둔다. 그동안 같은 OS 계정으로 실행되는 프로그램은 에이전트를 포함해 그 사본을 읽을 수 있다. [packages/cli/README.md](packages/cli/README.md#key-storage)를 참고한다.
 - v0에는 온라인 철회가 없다. 위임을 중단해도 현재 위임장은 만료될 때까지 쓸 수 있다. 파일럿 프로파일은 사이트 저장소에 철회를 기록한다([docs/INTEGRATION.ko.md](docs/INTEGRATION.ko.md)).
 
 취약점 제보 방법은 [SECURITY.md](SECURITY.md), 기여 방법은 [CONTRIBUTING.md](CONTRIBUTING.md)에 있다.

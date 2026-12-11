@@ -14,8 +14,13 @@ const PATTERNS: { name: string; source: string }[] = [
   { name: "pem-private-key", source: "-----BEGIN [A-Z ]*PRIVATE KEY-----" },
   { name: "aws-access-key", source: "AKIA[0-9A-Z]{16}" },
   { name: "github-token", source: "ghp_[A-Za-z0-9]{36}" },
+  { name: "github-fine-grained", source: "github_pat_[A-Za-z0-9]{22}_[A-Za-z0-9]{59}" },
+  { name: "github-oauth", source: "gho_[A-Za-z0-9]{36}" },
+  { name: "npm-token", source: "npm_[A-Za-z0-9]{36}" },
   { name: "slack-token", source: "xox[baprs]-[A-Za-z0-9-]{10,}" },
+  { name: "jwk-private", source: '"d" *: *"[A-Za-z0-9_-]{40,}"' },
 ];
+const SECRET_ALLOW = new Set(["vectors/keys.json"]);
 
 function run(command: string, args: string[], cwd: string): { code: number; out: string } {
   const result = spawnSync(command, args, { cwd, encoding: "utf8", env: process.env, maxBuffer: 32 * 1024 * 1024 });
@@ -47,18 +52,21 @@ function firstJson(text: string): unknown {
 }
 
 function audit(root: string): string | undefined {
-  const result = run("pnpm", ["audit", "--prod", "--json"], root);
-  if (result.out.trim() === "") return result.code === 0 ? undefined : "audit produced no output";
+  // --audit-level high: the exit code is non-zero only for high or critical findings, so any other failure shows.
+  const result = run("pnpm", ["audit", "--prod", "--json", "--audit-level", "high"], root);
+  if (result.out.trim() === "") return "audit produced no output";
   try {
-    const body = firstJson(result.out) as { metadata?: { vulnerabilities?: Record<string, number> } };
-    const counts = body.metadata?.vulnerabilities ?? {};
-    const high = counts.high ?? 0;
-    const critical = counts.critical ?? 0;
-    if (high === 0 && critical === 0) return undefined;
-    return `high ${high}, critical ${critical}`;
+    const body = firstJson(result.out) as { error?: unknown; metadata?: { vulnerabilities?: Record<string, unknown> } };
+    if (body.error !== undefined) return "audit failed";
+    const counts = body.metadata?.vulnerabilities;
+    const high = counts?.high;
+    const critical = counts?.critical;
+    if (typeof high !== "number" || typeof critical !== "number") return "audit output has no vulnerability counts";
+    if (high !== 0 || critical !== 0) return `high ${high}, critical ${critical}`;
+    if (result.code !== 0) return `audit exited ${result.code}`;
+    return undefined;
   } catch {
-    if (result.code === 0) return undefined;
-    return `audit exited ${result.code}`;
+    return "audit output is not json";
   }
 }
 
@@ -87,7 +95,7 @@ function secrets(root: string): string | undefined {
       .split("\n")
       .map((line) => line.trim())
       .filter((line) => line !== "" && !/^[0-9a-f]{40}$/.test(line));
-    const unique = [...new Set(files)];
+    const unique = [...new Set(files)].filter((file) => !SECRET_ALLOW.has(file));
     if (unique.length > 0) hits.push(`${pattern.name}: ${unique.slice(0, 5).join(", ")}`);
   }
   return hits.length === 0 ? undefined : hits.join(" | ");

@@ -31,7 +31,11 @@ export function memoryStore(opts?: { now?: () => Date }): MemoryStore {
   const people = new Map<string, PersonState>();
   const clock = opts?.now ?? (() => new Date());
 
-  function purgeNoncesAndActions(nowMs: number): void {
+  // Sweep at most once a second. Each lookup still checks the expiry of the row it reads.
+  let lastPurgeMs = Number.NEGATIVE_INFINITY;
+  function purgeNoncesAndActions(nowMs: number, force = false): void {
+    if (!force && nowMs - lastPurgeMs < 1000 && nowMs >= lastPurgeMs) return;
+    lastPurgeMs = nowMs;
     for (const [key, expiresAt] of nonces) {
       if (expiresAt <= nowMs) nonces.delete(key);
     }
@@ -98,7 +102,7 @@ export function memoryStore(opts?: { now?: () => Date }): MemoryStore {
     },
     size() {
       const nowMs = clock().getTime();
-      purgeNoncesAndActions(nowMs);
+      purgeNoncesAndActions(nowMs, true);
       purgePeople(Math.floor(nowMs / 1000));
       return { nonces: nonces.size, actions: actions.size, people: people.size };
     },

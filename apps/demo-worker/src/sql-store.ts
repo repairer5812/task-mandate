@@ -204,6 +204,8 @@ export function hitCivilLimit(sql: Sql, storedKey: string, nowMs: number, limit:
   const row = one(sql, "SELECT window_start, count FROM civil_limit WHERE client_key = ?", storedKey);
   const current = row ? { startMs: num(row.window_start), count: num(row.count) } : undefined;
   const next = advanceCivilWindow(current, nowMs, limit, windowSec);
+  // Already past the limit in this window: the answer cannot change, so skip the write.
+  if (!next.allowed && current && current.count > limit) return false;
   sql.exec("INSERT INTO civil_limit (client_key, window_start, count) VALUES (?, ?, ?) ON CONFLICT(client_key) DO UPDATE SET window_start = excluded.window_start, count = excluded.count", storedKey, next.row.startMs, next.row.count);
   return next.allowed;
 }

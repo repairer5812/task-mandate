@@ -168,8 +168,9 @@ describe("task lock", () => {
       process.stdout.write = original;
     }
     expect(done).toBe(true);
-    expect(chunks.join("")).toBe(formatStop(issuedExp));
-    expect(chunks.join("")).not.toBe(formatStop(newer));
+    // 0.4.0: stop prints the chunk expiry from the task record read under the lock, not from the output file.
+    expect(chunks.join("")).toBe(formatStop(newer));
+    expect(chunks.join("")).not.toBe(formatStop(issuedExp));
   });
 
   it("a failed output write does not change the state file", async () => {

@@ -3,7 +3,7 @@ import { importPublicKey, normalizePublicJwk, thumbprint } from "./jwk.js";
 import { LIMIT, utf8Size } from "./limits.js";
 import { CLAIM, ISSUER_PREFIX, JOSE, PROFILE, PROFILE_V1 } from "./profile.js";
 import type { Limits, ReasonCode, Task } from "./types.js";
-import { isRecord, verifyEd25519 } from "./util.js";
+import { hasDisclosureMarkers, isRecord, verifyEd25519 } from "./util.js";
 
 /** Mandate fields after the signature and shape checks. */
 export interface OpenedMandate {
@@ -45,6 +45,8 @@ function requiredString(value: unknown): string | undefined {
 function decodeToken(token: string): Decoded | undefined {
   try {
     const parts = splitSdJwt(token);
+    // The verifier reads the issuer JWT only. A disclosure it ignored could hide a limit.
+    if (parts.disclosures.length > 0 || parts.kbJwt) return undefined;
     const decoded = decodeJwt<Record<string, unknown>, Record<string, unknown>>(parts.jwt);
     if (!isRecord(decoded.header) || !isRecord(decoded.payload)) return undefined;
     return { header: decoded.header, payload: decoded.payload, jwt: parts.jwt };
@@ -116,10 +118,11 @@ export async function issuerSignatureMatches(header: Record<string, unknown>, is
 
 /** Check the mandate signature and shape. Does not check time, audience, or the HTTP signature. */
 export async function openMandate(token: string, options?: { onePerPerson?: boolean }): Promise<OpenResult> {
-  const decoded = decodeToken(token);
+  const decoded = decodeToken(token.trim());
   if (!decoded) return malformed();
   const { header, payload, jwt } = decoded;
   if (header[JOSE.typ] !== JOSE.typValue) return malformed();
+  if (hasDisclosureMarkers(payload)) return malformed();
   const vct = payload[CLAIM.vct];
   if (vct !== PROFILE.vct && vct !== PROFILE_V1.vct) return malformed();
   const profile = vct === PROFILE_V1.vct ? "v1" : "v0";

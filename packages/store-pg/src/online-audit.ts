@@ -1,8 +1,8 @@
-import { type AuditEntryBody, buildConsistencyProof, buildInclusionProof, canonicalJson, merkleRoot, type OnlineActor, type OnlineResult, onlineFail, type SignedAuditEntry, type SignedReceiptProof, type SignedTreeHead, signAuditEntry, signTreeHead, taskAuditGenesisHash } from "@task-mandate/core";
+import { type AuditEntryBody, buildConsistencyProof, buildInclusionProof, canonicalJson, EMPTY_TREE_HASH, merkleRoot, type OnlineActor, type OnlineResult, onlineFail, type SignedAuditEntry, type SignedReceiptProof, type SignedTreeHead, signAuditEntry, signTreeHead, taskAuditGenesisHash } from "@task-mandate/core";
 import { manageAllowed } from "./online-access.js";
 import { auditLock, loadTaskByRef, nowSec, type OnlineCtx, writesOpen } from "./online-ctx.js";
 import { advisoryLock, num, one, text, withReadTx } from "./sql.js";
-import type { AuditMeta, ConsistencyBundle, PgClientLike, TaskAuditBundle } from "./types.js";
+import type { AuditMeta, ConsistencyBundle, PgClientLike, PgPoolLike, TaskAuditBundle } from "./types.js";
 
 type AuditAppend = Omit<AuditEntryBody, "version" | "leafIndex" | "taskSeq" | "prevTaskHash">;
 
@@ -14,6 +14,7 @@ interface HeadMeta {
 /** Append one signed leaf. Caller holds the business transaction. Audit lock is last. */
 export async function appendAuditEntry(ctx: OnlineCtx, client: PgClientLike, input: AuditAppend): Promise<SignedAuditEntry> {
   await advisoryLock(client, auditLock(ctx));
+  await assertOwnKeyActive(ctx, client);
   const nextRow = await one(client, `SELECT COALESCE(MAX(leaf_index), -1) + 1 AS next_idx FROM ${ctx.tables.auditLog}`);
   const leafIndex = nextRow ? num(nextRow.next_idx) : 0;
   const prevRow = await one(client, `SELECT task_seq, leaf_hash FROM ${ctx.tables.auditLog} WHERE task_ref = $1 ORDER BY task_seq DESC LIMIT 1`, [input.taskRef]);
@@ -45,6 +46,8 @@ export async function appendAuditEntry(ctx: OnlineCtx, client: PgClientLike, inp
     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
     [leafIndex, body.taskRef, taskSeq, prevTaskHash, body.event, body.origin, body.authorityId, body.generation, body.at, body.receiptId ?? null, canonicalJson(body), signed.leafHash, signed.keyId, signed.signature],
   );
+  const hashes = await hashesOf(client, ctx.tables.auditLog);
+  await client.query(`UPDATE ${ctx.tables.meta} SET audit_tree_size = $1, audit_root_hash = $2 WHERE id = 1`, [hashes.length, await merkleRoot(hashes)]);
   return signed;
 }
 
@@ -64,15 +67,33 @@ async function resolveMeta(ctx: OnlineCtx, client: PgClientLike, meta?: AuditMet
   return { origin: meta?.origin ?? (ctx.origin || (row ? text(row.origin) : "")), authorityId: meta?.authorityId ?? (ctx.authorityId || (row ? text(row.authority_id) : "")) };
 }
 
-async function signedHead(ctx: OnlineCtx, treeSize: number, rootHash: string, meta: HeadMeta): Promise<SignedTreeHead> {
+async function assertOwnKeyActive(ctx: OnlineCtx, client: PgClientLike | PgPoolLike): Promise<void> {
+  const own = await one(client, `SELECT active FROM ${ctx.tables.auditKeys} WHERE key_id = $1`, [ctx.auditKeyId]);
+  if (own && own.active !== true) throw new Error("audit signing key is retired");
+}
+
+// Another store on the same database may have rotated the audit key. A retired key signs nothing new.
+async function signedHead(ctx: OnlineCtx, client: PgClientLike, treeSize: number, rootHash: string, meta: HeadMeta): Promise<SignedTreeHead> {
+  // Checked in the same snapshot as the tree size. If the key is active in that snapshot, the size is at most the
+  // size any later rotation records, so pinned verifiers still accept the head. No second pool connection is held.
+  await assertOwnKeyActive(ctx, client);
   return signTreeHead({ version: 1, origin: meta.origin, authorityId: meta.authorityId, treeSize, rootHash, at: nowSec(ctx) }, ctx.auditPrivateKey);
 }
 
 export function readTreeHead(ctx: OnlineCtx, meta?: AuditMeta): Promise<OnlineResult<{ treeHead: SignedTreeHead; publicKey: JsonWebKey }>> {
   return withReadTx(ctx.pool, async (client) => {
     if (!(await writesOpen(ctx, client))) return onlineFail("STATUS_UNAVAILABLE");
-    const hashes = await hashesOf(client, ctx.tables.auditLog);
-    const treeHead = await signedHead(ctx, hashes.length, await merkleRoot(hashes), await resolveMeta(ctx, client, meta));
+    const row = await one(client, `SELECT audit_tree_size, audit_root_hash FROM ${ctx.tables.meta} WHERE id = 1`);
+    let treeSize = row ? num(row.audit_tree_size) : 0;
+    let rootHash = row && typeof row.audit_root_hash === "string" && row.audit_root_hash !== "" ? text(row.audit_root_hash) : EMPTY_TREE_HASH;
+    // A database written by 0.3.0 has leaves but no stored size and root until the next append. Recompute then.
+    const leaves = await one(client, `SELECT COALESCE(MAX(leaf_index) + 1, 0) AS n FROM ${ctx.tables.auditLog}`);
+    if ((leaves ? num(leaves.n) : 0) !== treeSize) {
+      const hashes = await hashesOf(client, ctx.tables.auditLog);
+      treeSize = hashes.length;
+      rootHash = await merkleRoot(hashes);
+    }
+    const treeHead = await signedHead(ctx, client, treeSize, rootHash, await resolveMeta(ctx, client, meta));
     return { ok: true as const, httpStatus: 200, value: { treeHead, publicKey: ctx.auditPublicKey } };
   });
 }
@@ -85,7 +106,7 @@ export function readTaskAudit(ctx: OnlineCtx, taskRef: string, meta?: AuditMeta)
     const entries = rows.rows.map(entryOf);
     const proofs = await Promise.all(entries.map(async (entry) => ({ leafIndex: entry.body.leafIndex, treeSize: hashes.length, path: await buildInclusionProof(hashes, entry.body.leafIndex, hashes.length) })));
     const headMeta = entries[0] ? { origin: entries[0].body.origin, authorityId: entries[0].body.authorityId } : await resolveMeta(ctx, client, meta);
-    const treeHead = await signedHead(ctx, hashes.length, await merkleRoot(hashes), headMeta);
+    const treeHead = await signedHead(ctx, client, hashes.length, await merkleRoot(hashes), headMeta);
     return { ok: true as const, httpStatus: 200, value: { entries, proofs, treeHead, publicKey: ctx.auditPublicKey } };
   });
 }
@@ -119,7 +140,7 @@ export function readConsistency(ctx: OnlineCtx, fromSize: number, toSize?: numbe
     const second = toSize ?? hashes.length;
     if (!Number.isSafeInteger(fromSize) || fromSize < 0 || !Number.isSafeInteger(second) || second < fromSize || second > hashes.length) return onlineFail("REQUEST_INVALID");
     const slice = hashes.slice(0, second);
-    const treeHead = await signedHead(ctx, second, await merkleRoot(slice), await resolveMeta(ctx, client, meta));
+    const treeHead = await signedHead(ctx, client, second, await merkleRoot(slice), await resolveMeta(ctx, client, meta));
     const proof = await buildConsistencyProof(slice, fromSize, second);
     return { ok: true as const, httpStatus: 200, value: { from: fromSize, to: second, proof, treeHead, publicKey: ctx.auditPublicKey } };
   });
@@ -128,6 +149,6 @@ export function readConsistency(ctx: OnlineCtx, fromSize: number, toSize?: numbe
 async function proofFor(ctx: OnlineCtx, client: PgClientLike, entry: SignedAuditEntry): Promise<OnlineResult<SignedReceiptProof>> {
   const hashes = await hashesOf(client, ctx.tables.auditLog);
   const path = await buildInclusionProof(hashes, entry.body.leafIndex, hashes.length);
-  const treeHead = await signedHead(ctx, hashes.length, await merkleRoot(hashes), { origin: entry.body.origin, authorityId: entry.body.authorityId });
+  const treeHead = await signedHead(ctx, client, hashes.length, await merkleRoot(hashes), { origin: entry.body.origin, authorityId: entry.body.authorityId });
   return { ok: true, httpStatus: 200, value: { entry, inclusion: { leafIndex: entry.body.leafIndex, treeSize: hashes.length, path }, treeHead } };
 }
