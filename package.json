@@ -20,6 +20,6 @@
     "vendor:three": "pnpm --filter @task-mandate/demo-worker vendor:three"
   },
   "engines": { "node": ">=22" },
-  "devDependencies": { "@biomejs/biome": "2.6.9", "@task-mandate/demo-site": "workspace:*", "@task-mandate/store-conformance": "workspace:*", "@types/node": "26.6.6", "fast-check": "4.11.0", "jscpd": "5.4.3", "tsx": "4.23.15", "typescript": "6.0.3", "vite": "8.0.0", "vitest": "5.1.1" },
+  "devDependencies": { "@biomejs/biome": "2.6.9", "@task-mandate/demo-site": "workspace:*", "@task-mandate/store-conformance": "workspace:*", "@types/node": "26.6.6", "fast-check": "4.11.0", "jscpd": "5.4.3", "tsx": "4.23.15", "typescript": "6.0.3", "vite": "8.1.6", "vitest": "5.1.1" },
   "dependencies": { "@task-mandate/cli": "workspace:*", "@task-mandate/core": "workspace:*", "@task-mandate/node": "workspace:*" }
 }
